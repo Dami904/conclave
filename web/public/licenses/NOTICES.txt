@@ -1,11 +1,11 @@
 Conclave: third-party software in this app
 
-The app's own code is Apache-2.0 (Apache-2.0.txt). It ships with:
+The app's own code is MIT (conclave-MIT.txt). It ships with:
 
   snarkjs 0.7.6, ffjavascript, wasmcurves   GPL-3.0     Groth16 proving in the browser (prover worker)
   circomlib 2.0.5                            GPL-3.0     templates compiled into the circuit files (/artifacts/*.wasm)
   circom_runtime 0.1.28                      Apache-2.0  witness calculation
-  Stellar Private Payments (Nethermind)      Apache-2.0  pool circuits and contracts, adapted
+  Stellar Private Payments (Nethermind)      Apache-2.0  pool circuits and contracts, adapted (Apache-2.0.txt)
   frost-babyjubjub (nvnx7)                   MIT         FROST signing (frost-babyjubjub-MIT.txt)
   @stellar/stellar-sdk                       Apache-2.0
   @noble/hashes, ciphers, curves, post-quantum (P. Miller) MIT  hashing, sealing, signatures, ML-KEM / ML-DSA (noble-MIT.txt)

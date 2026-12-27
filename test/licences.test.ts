@@ -43,3 +43,20 @@ describe("pictures", () => {
 		expect(images).toEqual(["web/public/icon.svg"]);
 	});
 });
+
+describe("Conclave's own licence", () => {
+	it("is MIT in the LICENSE file, package.json, and the notices the app serves", () => {
+		expect(readFileSync("LICENSE", "utf8")).toMatch(/^MIT License\n\nCopyright \(c\) 2026 Dami904\n/);
+		expect(JSON.parse(readFileSync("package.json", "utf8")).license).toBe("MIT");
+		expect(readFileSync("web/public/licenses/conclave-MIT.txt", "utf8")).toBe(readFileSync("LICENSE", "utf8"));
+		expect(notices).toMatch(/The app's own code is MIT \(conclave-MIT\.txt\)/);
+	});
+
+	it("leaves the code adapted from Stellar Private Payments under Apache-2.0", () => {
+		for (const f of ["contracts/LICENSE", "circuits/vendor/spp/LICENSE"]) expect(readFileSync(f, "utf8")).toMatch(/Apache License\s+Version 2\.0/);
+		expect(readFileSync("contracts/Cargo.toml", "utf8")).toMatch(/license = "Apache-2.0"/);
+		// The circuit adapted from theirs says so in its header (a comment change would change the circuit files' source).
+		expect(readFileSync("circuits/src/groupTransaction.circom", "utf8")).toMatch(/Adapted from Stellar Private Payments' transaction\.circom \(Nethermind,\n\/\/ Apache-2\.0/);
+		expect(existsSync("web/public/licenses/Apache-2.0.txt")).toBe(true);
+	});
+});

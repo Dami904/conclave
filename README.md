@@ -1,128 +1,220 @@
+<div align="center">
+
+<img src="web/public/icon.svg" alt="Conclave" width="120" />
+
 # Conclave
 
-**Shared money, private decisions.**
+**Shared money, private decisions. A team wallet on Stellar.**
 
-Stellar testnet · Soroban · Groth16 (circom) · FROST on Baby Jubjub · Apache-2.0 / GPL-3.0 bundle ([licences](#licence))
+Enough members must approve every payment, and outsiders never learn the balance, who was paid, or who approved.
 
-**A team wallet should not have to choose between "one person holds the key" and "everyone sees everything".**
-Conclave lets `t` of `n` members approve each payment from their own devices, with no device ever holding the whole
-key. Outsiders cannot see the balance, who was paid, or who approved.
+[![CI](https://github.com/Dami904/conclave/actions/workflows/ci.yml/badge.svg)](https://github.com/Dami904/conclave/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-passing-22C55E?style=flat)](#tested-not-claimed)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Stellar testnet](https://img.shields.io/badge/Stellar%20testnet-pool%20live-5b3df5?style=flat)](https://stellar.expert/explorer/testnet/contract/CDS6IEXQY3UTTNAM4NWKXBIU3XW5PKRUPBRQST5RZDGZWHOPVHOP3DYU)
+[![Groth16 + FROST](https://img.shields.io/badge/Groth16-FROST%20inside%20the%20proof-16123a?style=flat)](#the-lines-that-hold-the-line)
 
-Each member's device holds one share of a FROST key. A payment leaves a private pool only with a Groth16 proof that
-checks the team's group signature inside the circuit, so the chain verifies "enough members agreed" without learning
-which ones. Built on Nethermind's Stellar Private Payments and frost-babyjubjub.
+**[Judge it quickly](#judge-it-quickly)** · **[Proven on Stellar testnet](#proven-on-stellar-testnet)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)** · **[Limitations](#limitations)**
 
-> **Testnet only. Not audited.** Key shares are sealed on each device by a passkey or passphrase, and readable by the
-> page while it is unlocked. A device without a lock, such as a quick "Try it alone" wallet, keeps them unsealed until
-> a lock is set.
+</div>
 
-[Reviewer fast path](#reviewer-in-60-seconds) · [Evidence](#evidence-on-testnet) · [Architecture](#architecture) ·
-[Limitations](#limitations) · [Run it](#run-it-locally)
+---
 
-## Reviewer in 60 seconds
+**A team wallet shouldn't make you choose between "one person holds the key" and "everyone sees everything".**
+Conclave lets `t` of `n` members approve each payment from their own devices, and no device ever holds the whole key.
+The chain checks that enough members agreed without learning which ones.
 
-- **No hosted copy yet.** Everything below runs locally; the contracts are live on testnet
-  (`deployments/testnet.json`).
-- **Try it alone:** the home page seats three members in one browser, so the whole flow (setup, propose, two
-  approvals, proof, payment) runs without other people. A four-step guide on the wallet's page (add money, cash out,
-  pay a second demo privately, see what outsiders saw) ticks each step only from a transaction that was really sent,
-  and links it on stellar.expert.
+Each member's device holds one share of a FROST key. A payment leaves the private pool only with a Groth16 proof,
+and the team's group signature is checked inside that proof. So the chain sees one valid proof per payment: no
+signers, no amounts, no recipient. It is built on Nethermind's Stellar Private Payments pool and frost-babyjubjub.
+
+**Status:**
+- **Deployed.** The pool, verifier and membership trees are on Stellar testnet: XLM and USDC pools, deployed
+  2026-12-26, with a proving key from a ceremony on the public Perpetual Powers of Tau ([`docs/CEREMONY.md`](docs/CEREMONY.md)).
+- **Payments have gone through.** Real deposits and private payments have run through both pools, and a cash-out
+  through the XLM pool, from scripts and from the browser against the production build.
+- **Attacks are refused.** Tampered spends sent to the real pool are refused with the contract's own errors.
+
+> **Testnet only. Not audited.** Key shares are sealed on each device by a passkey or passphrase, and the page can
+> read them while it is unlocked.
+
+## Judge it quickly
+
+**Live site: not yet.** The front end is set up on Vercel (`conclave-wallet.vercel.app`) and goes live when its
+backend (relay, relayer, pool history) is deployed. Until then everything below runs locally, against the contracts
+on testnet. Use **Try it alone** on the home page: it seats three members in one browser, so you can run the whole
+flow (setup, propose, two approvals, proof, payment) on your own. The wallet's four-step guide ticks a step only once
+its transaction has really been sent, and links it on stellar.expert.
 
 | | |
 |---|---|
-| Unit, protocol and proof tests | 390 in 61 files, no secrets, no network |
-| Browser tests | 4 (Playwright, the built app, an in-memory relay) |
-| Tampered spends the testnet pool refuses | 5 of 5 (below) |
-| Contracts on testnet | verifier, pool, two ASP trees, token |
+| **652** | tests passing: 392 TypeScript (unit, protocol and real Groth16 proofs) and 260 Rust (the contracts), plus 4 browser tests |
+| **11** | attacks tested off-chain in 16 tests, each refused ([the core proof](#the-core-proof)) |
+| **5 of 5** | tampered spends refused by the real testnet pool |
+| **0** | devices that ever hold the whole key |
 
-```sh
+The fastest checks are the transactions below and the captured test run in [the core proof](#the-core-proof). To run
+the tests yourself (no account, key or funds; allow about 15 minutes on a fresh machine, mostly installing circom,
+compiling the circuits and making real proofs):
+
+```bash
 pnpm install
 cargo install --locked --git https://github.com/iden3/circom --tag v2.2.3 circom   # once
 pnpm circuits:build && pnpm circuits:keys:dev    # a throwaway proving key made on your machine
-pnpm test                                        # no secrets, no network
+pnpm test                                        # offline: no network, no secrets
 ```
 
-## Evidence on testnet
+| Claim | Check | Expected |
+|---|---|---|
+| One member alone can't spend, and shares from two wallets don't combine | `pnpm test test/attacks.test.ts` | attack 1 passes: no valid signature |
+| A changed recipient or amount breaks the approval | same | attack 3: the signed message no longer matches |
+| The relay can't edit or move what it stores | same | attack 4: every device rejects the document (`invalid tag`) |
+| The same money can't be spent twice, or created | same | attacks 6 and 7 |
+| The proof really carries the team's signature | `pnpm test test/proof.test.ts` | a 2-of-3 payment's proof verifies; a changed public input does not |
+| The real pool refuses tampered spends | `pnpm live:attacks` (testnet, simulation) | `WrongExtHash`, `WrongExtAmount`, `InvalidProof`, `SpendExpired`, `AlreadySpentNullifier` |
+| The site serves the code in this repo | build on Linux (see the fingerprint notes in `docs/LIMITATIONS.md`), then `node scripts/check-site.mjs <site>` | `0 differ` |
 
-A browser run against the production server build (strict CSP, relayer signing through the Stellar CLI), using "Try
-it alone" (recorded in `PROGRESS.md`; earlier scripted runs are in `deployments/testnet-runs.jsonl`):
+---
 
-- deposit 5 XLM: [`b248c85d…3f08c4f25`](https://stellar.expert/explorer/testnet/tx/b248c85d2f40e7f88b2488a8e6e82117deb58cd15a0b28db8656c9b3f08c4f25)
-- cash out 1 XLM: [`7205f598…3016fac6d`](https://stellar.expert/explorer/testnet/tx/7205f59884526aea05769e2c863abe35f0fd95fdbaf03fe274b989f3016fac6d)
+## Contents
 
-The post-quantum pool with the ceremony key (`CDS6IEXQ…P3DYU`, deployed 2026-12-26), scripted by
-`pnpm live:first-payment`:
+- [Proven on Stellar testnet](#proven-on-stellar-testnet)
+- [The core proof](#the-core-proof)
+- [How the pieces fit together](#how-the-pieces-fit-together)
+- [Architecture](#architecture)
+- [What happens when](#what-happens-when)
+- [The lines that hold the line](#the-lines-that-hold-the-line)
+- [Tested, not claimed](#tested-not-claimed)
+- [Engineering decisions](#engineering-decisions)
+- [What's scripted vs. real](#whats-scripted-vs-real)
+- [The app](#the-app)
+- [Deployed](#deployed)
+- [Limitations](#limitations)
+- [Tech stack](#tech-stack)
+- [Project layout](#project-layout)
+- [Run the checks](#run-the-checks)
+- [Commands that touch the network](#commands-that-touch-the-network)
+- [Docs](#docs)
+- [License](#license)
 
-- deposit: [`c3170c0f…f7ffc5a44`](https://stellar.expert/explorer/testnet/tx/c3170c0f856f07d3b3e4d80b8b4b537acfa4c32507bf21b53c3ce79f7ffc5a44)
-- private payment: [`5bc72e19…99844ed2e`](https://stellar.expert/explorer/testnet/tx/5bc72e1956c32c57ae9874b3b31d54d7ec4bd845519239a477aa80899844ed2e)
+---
 
-Each new note the pool stored is 1,680 bytes: a hybrid X25519 + ML-KEM-1024 box.
+## Proven on Stellar testnet
 
-The USDC pool (`CB276KTU…4PCQ`, Circle's testnet USDC, same verifier), scripted by `pnpm live:first-payment:usdc`:
+Each row is a real testnet transaction you can open. A pool call carries a proof, commitments and nullifiers, and
+nothing in it names the members or who approved. Deposits and cash-outs show their amount and account; payments
+inside the pool hide both.
 
-- deposit 10 USDC: [`459fb06e…42b546721`](https://stellar.expert/explorer/testnet/tx/459fb06e334aa9c8ebe695ce2fe08917af23e780f51da6655c93d5442b546721)
-- private payment of 4 USDC: [`00711062…a0fb3d0c`](https://stellar.expert/explorer/testnet/tx/00711062c09ffa1a242eda82c346294956e5b08c9cdcc67a5a5f9409a0fb3d0c)
+| What happened | Transaction |
+|---|---|
+| **Browser, "Try it alone", production build:** added 5 XLM with two approvals | [`b248c85d…3f08c4f25`](https://stellar.expert/explorer/testnet/tx/b248c85d2f40e7f88b2488a8e6e82117deb58cd15a0b28db8656c9b3f08c4f25) |
+| **Browser:** cashed out 1 XLM to a Stellar account | [`7205f598…3016fac6d`](https://stellar.expert/explorer/testnet/tx/7205f59884526aea05769e2c863abe35f0fd95fdbaf03fe274b989f3016fac6d) |
+| **XLM pool with the ceremony key** (`pnpm live:first-payment`): deposit | [`c3170c0f…f7ffc5a44`](https://stellar.expert/explorer/testnet/tx/c3170c0f856f07d3b3e4d80b8b4b537acfa4c32507bf21b53c3ce79f7ffc5a44) |
+| **XLM pool:** a private payment between two wallets. Each new note is 1,680 bytes, a hybrid X25519 + ML-KEM-1024 box. | [`5bc72e19…99844ed2e`](https://stellar.expert/explorer/testnet/tx/5bc72e1956c32c57ae9874b3b31d54d7ec4bd845519239a477aa80899844ed2e) |
+| **USDC pool** (Circle's testnet USDC, `pnpm live:first-payment:usdc`): deposited 10 USDC | [`459fb06e…42b546721`](https://stellar.expert/explorer/testnet/tx/459fb06e334aa9c8ebe695ce2fe08917af23e780f51da6655c93d5442b546721) |
+| **USDC pool:** a private payment of 4 USDC | [`00711062…a0fb3d0c`](https://stellar.expert/explorer/testnet/tx/00711062c09ffa1a242eda82c346294956e5b08c9cdcc67a5a5f9409a0fb3d0c) |
+| **Browser, USDC:** added 1 USDC with two approvals | [`c8ec462d…7ebdce597`](https://stellar.expert/explorer/testnet/tx/c8ec462da75fd5ab9c5c0a84c6faed35f42fab2c5edc90a5922b0ec7ebdce597) |
 
-The USDC token contract reports the pool holding exactly the 10 USDC deposited. A browser run of "Try it alone" with
-test USDC against the production build then added 1 USDC with two approvals:
-[`c8ec462d…7ebdce597`](https://stellar.expert/explorer/testnet/tx/c8ec462da75fd5ab9c5c0a84c6faed35f42fab2c5edc90a5922b0ec7ebdce597).
+After the USDC deposit, the token contract reported the pool holding exactly the 10 USDC deposited. Earlier scripted
+runs are listed in [`deployments/testnet-runs.jsonl`](deployments/testnet-runs.jsonl).
 
-Open any of these: the pool call carries a proof, commitments and nullifiers. Nothing in it names the members or who
-approved. (A deposit and a cash-out show their amount and account; payments inside the pool hide those too.)
+**Tampered spends against the real pool.** `pnpm live:attacks` builds each spend, then has the real pool simulate
+it. The results recorded in [`PROGRESS.md`](PROGRESS.md):
 
-`pnpm live:attacks` sends tampered spends to the real pool by simulation; each is refused with the contract's own
-error:
+| Spend | The pool's answer |
+|---|---|
+| control (a valid spend) | accepted |
+| note swapped (a cheating relayer stealing the payment) | `WrongExtHash` (10) |
+| public amount raised | `WrongExtAmount` (6) |
+| forged proof | `InvalidProof` (7) |
+| expired approval | `SpendExpired` (26) |
+| the same spend again | `AlreadySpentNullifier` (9) |
 
+---
+
+## The core proof
+
+> Can anyone move a team's money without enough members, or change a payment after they approved it?
+
+The 11 attacks Conclave must stop, in 16 tests, run offline against the real circuit's constraints (captured 27 Dec 2026, verbatim;
+two debug logs from the relay tests trimmed):
+
+```text
+$ pnpm vitest run test/attacks.test.ts --reporter=verbose
+ ✓ test/attacks.test.ts > 1. one member alone, or pieces from two wallets: no valid payment > one member cannot make a signature at all
+ ✓ test/attacks.test.ts > 1. one member alone, or pieces from two wallets: no valid payment > a share from this wallet plus a share from another wallet does not make this wallet's signature
+ ✓ test/attacks.test.ts > 2. someone with only the viewing key tries to spend: refused > a made-up signature with the right view key is refused
+ ✓ test/attacks.test.ts > 3. recipient or amount changed after approval: the proof fails > changing the recipient or the amount breaks the signed message
+ ✓ test/attacks.test.ts > 4. the server swaps the recipient: devices refuse > a relay that changes a stored proposal: every device rejects the document
+ ✓ test/attacks.test.ts > 4. the server swaps the recipient: devices refuse > a relay that moves a sealed document to another path: rejected
+ ✓ test/attacks.test.ts > 4. the server swaps the recipient: devices refuse > a relayer that swaps a payment's encrypted note (to steal it) is refused before sending
+ ✓ test/attacks.test.ts > 5. a signature from one payment reused on another: refused > the signature only fits the payment it was made for
+ ✓ test/attacks.test.ts > 6. the same money spent twice: refused > the same note twice in one payment is refused by the circuit
+ ✓ test/attacks.test.ts > 6. the same money spent twice: refused > a spent note cannot be proposed again: approvers refuse it
+ ✓ test/attacks.test.ts > 7. more money coming out than went in: refused > creating money or withdrawing more than the note holds is refused, even with a valid signature
+ ✓ test/attacks.test.ts > 8. two tabs sign at once: only one can > one seat approving from two places: one commit wins, the other's nonces are dropped and never sign
+ ✓ test/attacks.test.ts > 8. two tabs sign at once: only one can > nonces whose commitment is not the one on the relay never sign
+ ✓ test/attacks.test.ts > 9. a broken signature piece: the sender is named and nothing is sent > a share that does not verify names its seat, and no transaction is submitted
+ ✓ test/attacks.test.ts > 10. a swapped member code during setup: 'none of these' stops it > choosing none of the codes stops setup before any secret share is sent
+ ✓ test/attacks.test.ts > 11. a member squats other members' relay slots: they still approve > pre-writing every slot name a member can predict does not block the others
+ Test Files  1 passed (1)
+      Tests  16 passed (16)
 ```
-control (valid spend)      accepted
-note swapped               WrongExtHash (10)
-public amount raised       WrongExtAmount (6)
-forged proof               InvalidProof (7)
-expired approval           SpendExpired (26)
-same spend again           AlreadySpentNullifier (9)
-```
 
-The note swap and the raised amount are what a cheating relayer would try; the forged proof and the replay are an
-outsider's moves. The full list of attacks Conclave must stop, 11 in all (including pieces from two wallets, a relay
-that edits or moves sealed documents, and one seat approving from two places), is tested off-chain in
-`test/attacks.test.ts` and listed in `docs/THREAT_MODEL.md`.
+How to read it:
 
-## The problem
+1. **Attacks 1 and 2: the key is never whole.** One share makes no signature, shares from two wallets don't
+   combine, and the viewing key (which every member has, to find notes) can't spend.
+2. **Attacks 3 and 5: approval is bound to one exact payment.** The team signs a hash of every nullifier, every
+   output, the amount, the recipient and the expiry. Change any of them, or reuse the signature on another payment,
+   and the circuit's signature check fails.
+3. **Attack 4: the server is not trusted.** Every document on the relay is sealed for the wallet and signed by a
+   member, so an edited or moved document is rejected on every device. The relayer can't swap the encrypted note,
+   because the note is inside the signed hash.
+4. **Attacks 6 and 7: money is conserved.** Nullifiers stop double spending, and the circuit refuses a payment that
+   takes out more than went in, even with a valid signature.
+5. **Attacks 8 to 11: coordination can't be abused.** A seat signing from two tabs, a bad signature piece, a
+   swapped setup code, or a member pre-claiming others' relay slots: each is caught, and the honest members still
+   finish.
 
-Teams, families and small groups share money all the time, and every option leaks something. A shared account means
-one person can spend it. A multisig on a public chain shows everyone the balance, every payment and exactly who signed.
-Conclave keeps the decision shared and the details private.
+In these tests the pool is faked, but it computes the real circuit's witness for every spend, so every constraint
+(the signature check included) must hold. Real proofs are made and verified in `test/proof.test.ts`.
 
-## What it does
+---
 
-- **Wallets for 2 to 9 members** with any threshold of at least 2, set up through invite links. Members compare a
-  short code so nobody can slip in a fake seat.
-- **XLM or USDC.** A wallet holds one asset, chosen when it is made; each asset has its own pool on the same
-  verifier. A receive address says its asset (`conclave2.usdc.…` for USDC), and every member's device refuses a
-  payment to an address for the other asset, whose note would land in a pool the recipient never reads. The USDC
-  pool (`CB276KTU…4PCQ`, Circle's testnet USDC) was deployed on 2026-12-26 on the same ceremony-key verifier.
-- **Payments:** pay another Conclave wallet privately, cash out to a Stellar account, or add test funds. Each has a note
-  for the members, stays open for 1, 6 or 24 hours, and can be called off and proposed again.
-- **Batches** of up to five payments, approved once and sent one after another.
-- **Approvals inbox** across every wallet on the device, with optional browser notifications (no push server).
-- **Activity** with receipts: who proposed, who approved, who signed, the transaction.
-- **Payment requests** as a link or QR code.
-- **Team messages** per wallet and per payment, and **direct chats** with anyone by a contact link.
-- **Address book** on the device, plus an optional one shared with the team.
-- **Device lock** with a passkey or passphrase. **Encrypted backup files.** **Repair a lost device** with your
-  teammates, by comparing a 12-digit code.
-- **Change members** by making a new wallet and moving the money across.
-- **Docs in the app** (`#docs`): a searchable help centre for members and for the curious, with articles on paying,
-  receiving, security, privacy, how it works inside, who is trusted with what, and the contracts on testnet.
-- **Clear next steps**: returning visitors see their wallets first, making a wallet shows its steps, a demo wallet has
-  a four-step guide and can be removed from the device, and a build fingerprint you can check against your own build.
-  It installs as an app.
-- **Post-quantum privacy.** Payment notes on the chain, relay documents and every key handover use hybrid
-  X25519 + ML-KEM-1024 and Ed25519 + ML-DSA-87 (NSA CNSA 2.0 levels), so what is stored today stays private if the
-  classical algorithms fall. The proof itself is not post-quantum; see the limitations.
+## How the pieces fit together
 
-**The loop:** propose → each member's device checks the payment itself and adds its signature share → the proposer's
-device makes the proof → the relayer submits it → the pool pays.
+Each piece does one job. **The pool** is the vault and the rulebook, **each member's device** is a keyholder,
+**the relay** is a locked mailbox, and **the relayer** is the courier who pays the fee.
+
+**The pool (Soroban contracts, Stellar testnet) holds the money and enforces the rules.** It is adapted from
+Nethermind's Stellar Private Payments:
+- **Notes, not balances:** money in the pool is a set of hidden notes (commitments in a Merkle tree). Spending a note
+  publishes its nullifier, so it can't be spent twice.
+- **A proof per payment:** every spend carries a Groth16 proof, checked by the verifier contract. Conclave's circuit
+  adds one rule to the upstream one: the team's FROST signature over this exact payment must verify inside the proof.
+- **Expiry by chain time:** the pool refuses a spend after its expiry ledger.
+- **One pool per asset:** XLM and USDC each have a pool on the same verifier.
+
+**Each member's device holds one key share and checks everything itself.** Before signing, a device rebuilds the
+payment from its own copy of the pool's history and checks it in plain words: how much, to whom, what stays. Then it
+adds its signature share. The proposer's device makes the proof in the browser (about a minute).
+
+**The relay is a blind, write-once mailbox.** Members exchange setup and approval documents through it. Every
+document is sealed (hybrid X25519 + ML-KEM-1024) and signed (Ed25519 + ML-DSA-87), and the first write to a slot
+wins. The relay can't read, edit or move anything.
+
+**The relayer submits and pays the fee.** It gets a finished proof and submits it. It can't change the payment
+without breaking the proof, and it is rate-limited and capped per day.
+
+**One payment, end to end:**
+1. A member **proposes** a payment, with a note only members can read. It goes to the **relay**, sealed.
+2. Each approving member's **device** rebuilds the payment from the **pool**'s history, checks it, and posts a
+   signing commitment.
+3. Once enough members have approved, the chosen signers each add a **signature share**. If one goes quiet for 10
+   minutes, another member steps in.
+4. The proposer's device combines the shares into one FROST signature and **makes the proof** in the browser.
+5. The **relayer** submits it, the **pool** verifies the proof and pays, and every member sees "Payment sent".
 
 ## Architecture
 
@@ -138,7 +230,7 @@ flowchart TD
     Mirror["Pool history copy"]
   end
   subgraph Chain["Stellar testnet"]
-    Pool["Pool contract"] --> Verifier["Groth16 verifier"]
+    Pool["Pool contracts (XLM, USDC)"] --> Verifier["Groth16 verifier"]
   end
   Core <-->|"sealed, signed documents"| Relay
   Prover -->|"proof and public inputs"| Relayer
@@ -147,102 +239,276 @@ flowchart TD
   Core -->|"reads"| Mirror
 ```
 
-The relay cannot read anything it stores: every document is sealed for the wallet and signed by a member. The relayer
-pays fees and cannot change a payment without breaking the proof (see the attacks above).
+The app can also be served from Vercel, which forwards the server's paths to it, so the browser still talks to one
+address ([`docs/DEPLOY.md`](docs/DEPLOY.md)).
 
-| Where | What |
+| Path | Role |
 |---|---|
-| `circuits/src` | the pool circuit, with the FROST signature check added |
-| `contracts/` | Stellar Private Payments' contracts (vendored; changes in `CONCLAVE_CHANGES.md`) |
-| `packages/frost-bjj` | frost-babyjubjub (vendored, MIT) |
-| `src/core/setup.ts`, `setupSession.ts` | wallet setup: seats, key generation, the code check |
-| `src/core/approval.ts` | FROST signing over the relay, stand-in rounds, cancelling |
-| `src/core/proposal.ts`, `walletRunner.ts` | building and checking payments; each device's loop |
-| `src/core/repair.ts`, `repairFlow.ts` | rebuilding a lost share (Laing–Stinson repair) |
-| `src/core/batch.ts`, `move.ts` | batches; moving money to a new wallet |
-| `src/core/chat.ts`, `directChat.ts` | team rooms and direct chats |
-| `src/relay`, `src/relayer`, `src/server` | the relay, the relayer, the server |
-| `web/` | the app |
+| [`circuits/src`](circuits/src) | The pool circuit, with the FROST signature check added (`groupTransaction.circom`). |
+| [`contracts/`](contracts) | Stellar Private Payments' contracts (vendored; changes in `CONCLAVE_CHANGES.md`). |
+| [`packages/frost-bjj`](packages/frost-bjj) | frost-babyjubjub (vendored, MIT): FROST on Baby Jubjub, and the in-circuit Schnorr check. |
+| [`src/core/setup.ts`](src/core/setup.ts), [`setupSession.ts`](src/core/setupSession.ts) | Wallet setup: seats, distributed key generation, the code check. |
+| [`src/core/approval.ts`](src/core/approval.ts) | FROST signing over the relay, stand-in rounds, calling a payment off. |
+| [`src/core/proposal.ts`](src/core/proposal.ts), [`walletRunner.ts`](src/core/walletRunner.ts) | Building and checking payments; each device's loop. |
+| [`src/core/repair.ts`](src/core/repair.ts), [`repairFlow.ts`](src/core/repairFlow.ts) | Rebuilding a lost share with teammates (Laing–Stinson repair). |
+| [`src/core/pq.ts`](src/core/pq.ts), [`box.ts`](src/core/box.ts) | Hybrid post-quantum sealing and signatures. |
+| [`src/relay`](src/relay), [`src/relayer`](src/relayer), [`src/server`](src/server) | The relay, the relayer, and the server that runs them. |
+| [`web/`](web) | The app: landing page, wallets, approvals, chat, payment requests, docs. |
+
+---
+
+## What happens when
+
+A payment, in order:
+
+1. A member **proposes** it: a payment, a note, and how long it stays open (1, 6 or 24 hours).
+2. Each approving member's device **checks it** against the pool's own history and posts a signing commitment.
+3. The chosen signers **sign**; the proposer's device **makes the proof**.
+4. The relayer **submits**; the pool **verifies and pays**.
+
+| Situation | Outcome | Test |
+|---|---|---|
+| A chosen signer never signs | another member replaces them, with fresh nonces | `a chosen signer who never signs is replaced by the third member, with fresh nonces` |
+| The proposer calls it off | nobody signs or sends it, and a new one can start | `the proposer calls it off: nobody signs or sends it, and a new one can start` |
+| One other member tries to call it off | refused; it takes as many members as it takes to spend | `one other member cannot call it off; as many members as it takes to spend can` |
+| A send has no clear answer (a timeout) | the payment can't be called off and stays open until it expires; a cancel never hides that it landed | `a send with no clear answer cannot be called off, and a cancel never hides that it landed` |
+| A proposal has expired | every approver refuses it, and so does the pool | `an expired proposal` |
+| A payment to an address for the other asset | every approver refuses it (its note would land in a pool the recipient never reads) | `every approver refuses to pay an address that is for another asset …` |
+| A member loses their device | two members approve, and the new device gets the exact share back; the old device's later documents are refused | `two members approve, and the new device gets seat 3's exact share and wallet` |
+| A repair with too few approvals | nothing changes | `a request with too few approvals changes nothing` |
+| A visitor floods the relayer | spends are limited per visitor per hour and overall per day | `limits spends per visitor per hour and overall per day, as a retry-later answer` |
+
+## The lines that hold the line
+
+The circuit, not the server, decides whether the team approved this exact payment
+([`circuits/src/groupTransaction.circom`](circuits/src/groupTransaction.circom)):
+
+```circom
+// 2. The team signed exactly this transaction.
+component message = SpendMessage(nIns, nOuts);
+message.publicAmount <== publicAmount;
+message.extDataHash <== extDataHash;
+message.expiry <== expiry;
+for (var i = 0; i < nIns; i++) {
+    message.inputNullifier[i] <== inputNullifier[i];
+}
+for (var i = 0; i < nOuts; i++) {
+    message.outputCommitment[i] <== outputCommitment[i];
+}
+
+component signature = SchnorrVerify();
+signature.enabled <== 1;
+signature.msg <== message.out;
+signature.pubkey[0] <== groupKey[0];
+signature.pubkey[1] <== groupKey[1];
+signature.s <== sigS;
+signature.e <== sigE;
+```
+
+- **The signed message binds everything the payment does:** every nullifier, every output, the amount, the external
+  data hash (recipient and encrypted notes) and the expiry. Change one and the proof can't be made.
+- **The check is always on** (`enabled <== 1`), so there is no input that skips it.
+- **A note's owner is `H(groupKey, viewKey)`.** The view key finds notes but can't spend: spending needs the group
+  key's signature, whose secret is split between members and never assembled.
+
+---
+
+## Tested, not claimed
+
+**652 tests pass**: 392 TypeScript (`pnpm test`, offline, no secrets) and 260 Rust (`pnpm contracts:test`), plus
+4 browser tests (`pnpm e2e`). CI runs all of them on every push.
+
+| Proof | Test |
+|---|---|
+| The 11 attacks in the threat model are refused | 16 tests in [`attacks.test.ts`](test/attacks.test.ts) ([the core proof](#the-core-proof)) |
+| A real Groth16 proof carries the team's signature | a 2-of-3 payment proves and verifies; a changed public input doesn't ([`proof.test.ts`](test/proof.test.ts)) |
+| The contracts enforce the pool's rules | 260 Rust tests over the pool, verifier and membership trees (`pnpm contracts:test`) |
+| A send that timed out is never treated as failed | confirmed, failed and unknown outcomes; unknown keeps the payment open ([`cancel-memo.test.ts`](test/cancel-memo.test.ts), [`docs/API_NOTES.md`](docs/API_NOTES.md)) |
+| Lost devices are repaired by teammates, not a server | [`repair-flow.test.ts`](test/repair-flow.test.ts), [`repair-guards.test.ts`](test/repair-guards.test.ts) |
+| Browsers and the server refuse circuit files the pool would refuse | each file's sha256 against the deployment record ([`artifact-cache.test.ts`](test/artifact-cache.test.ts), [`server-artifacts.test.ts`](test/server-artifacts.test.ts), [`circuit-hashes.test.ts`](test/circuit-hashes.test.ts)) |
+| The whole app works in a real browser | play alone, invite links, approvals, direct chats ([`e2e/app.spec.ts`](e2e/app.spec.ts)) |
+| No key material in the repo, tests can't reach the network | `pnpm guardrails` |
+
+Fund-safety guards are checked by removing each one and watching its test fail (recorded in [`PROGRESS.md`](PROGRESS.md)).
+
+---
 
 ## Engineering decisions
 
-- **The signature is checked inside the proof, not by the contract.** The chain sees one valid proof per payment, so
-  it never learns which members approved.
-- **The relay is blind and write-once.** The first write to a slot wins, and per-seat slots end in a tag only that
-  seat can make, so a member cannot block another's approval.
-- **Each device checks every payment itself** before it signs, against the pool's own history, rather than trusting
+- **The signature is checked inside the proof, not by the contract.** The chain sees one valid proof per payment,
+  so it never learns which members approved.
+- **The relay is blind and write-once.** The first write to a slot wins, and each seat's slots end in a tag only
+  that seat can make, so a member can't block another's approval.
+- **Each device checks every payment itself** against the pool's own history before it signs, instead of trusting
   the proposer.
-- **Repair needs teammates, not a server.** A new device gets a share back only when enough members compare its code
-  and approve; nothing on the server can do it.
-- **No service worker.** Every visit loads code from the server, whose build can be checked, rather than a copy kept
-  from an earlier visit.
-- **Hybrid post-quantum, not pure.** After the reported December 2026 NSA advisory (sources in `docs/THREAT_MODEL.md`), every key exchange and signature we control
-  pairs a classical algorithm with a NIST post-quantum one and needs both, so neither a quantum computer nor a flaw
-  found later in the new algorithms is enough on its own. Keys derive from the same 32-byte secrets, so storage did
-  not change shape.
-- **One pool per asset, one asset per wallet.** A pool is bound to one token at deploy time, and a note only exists
-  in the pool it was made in, so a wallet that spanned assets would need a proof per pool for every move anyway.
-  Keeping each wallet to one asset keeps every screen, balance and check about one pool. The asset is in the wallet's
-  setup document and in its address, so it cannot be mixed up later.
-- **External calls have three outcomes** (confirmed, failed, unknown); an unknown send is never treated as failed
-  (`docs/API_NOTES.md`).
+- **Repair needs teammates, not a server.** A new device gets its share back only when enough members compare its
+  code and approve.
+- **Hybrid post-quantum, not pure.** Every key exchange and signature we control pairs a classical algorithm with a
+  NIST post-quantum one (ML-KEM-1024, ML-DSA-87) and needs both, so neither a quantum computer nor a flaw found later
+  in the new algorithms is enough on its own.
+- **One pool per asset, one asset per wallet.** A note only exists in the pool it was made in, so each wallet, screen
+  and check is about one pool. The asset is in the wallet's address, so it can't be mixed up.
+- **A send has three outcomes** (confirmed, failed, unknown). An unknown send is never treated as failed.
+- **No service worker.** Every visit loads code from the server, whose build can be checked against this repo.
+
+## What's scripted vs. real
+
+- **The proving key came from a one-machine ceremony.** The ceremony ran on the public Perpetual Powers of Tau, but
+  both phase-2 contributions came from the same machine, so whoever controlled it could forge proofs in this
+  testnet pool ([`docs/CEREMONY.md`](docs/CEREMONY.md)).
+- **"Try it alone" plays every member in one browser.** It is the real flow (key generation, approvals, proof,
+  payment), but one device holds all the shares. A real wallet keeps each share on its own member's device.
+- **The live attack run uses simulation.** The tampered spends are simulated by the real pool, which returns its real
+  errors. Only the control deposit was sent.
+- **Testnet money only.** Test XLM from Friendbot, and Circle's testnet USDC.
+- **Everything else is real**: every deposit, payment and cash-out above is a testnet transaction you can open.
+
+## The app
+
+One static app, served by the Conclave server (or Vercel in front of it):
+
+| Page | What it shows |
+|---|---|
+| Home | What Conclave is, how a payment is approved, what outsiders see, and "Try it alone" |
+| Wallet | Balance, the payment guide, new payment (add money, pay privately, cash out), activity with receipts |
+| Approvals | Every payment waiting for you, across all wallets on the device |
+| Members and device | Seats, invite links, repair a lost device, device lock, encrypted backups |
+| Messages and chats | Team rooms per wallet and per payment, direct chats by contact link |
+| Docs (`#docs`) | A searchable help centre: paying, receiving, security, privacy, how it works inside, the contracts |
+
+## Deployed
+
+| | Stellar testnet, deployed 26 Dec 2026 |
+|---|---|
+| Groth16 verifier | [`CBQSQFXU…MY2EYOO`](https://stellar.expert/explorer/testnet/contract/CBQSQFXUNOFI2EBZHMAH6X3WRTJ6AVAJTHC5RJDB425DEQM72MY2EYOO) |
+| XLM pool | [`CDS6IEXQ…HOP3DYU`](https://stellar.expert/explorer/testnet/contract/CDS6IEXQY3UTTNAM4NWKXBIU3XW5PKRUPBRQST5RZDGZWHOPVHOP3DYU) |
+| USDC pool | [`CB276KTU…SP4Q6Y4PCQ`](https://stellar.expert/explorer/testnet/contract/CB276KTULAHM3K2KLMVDYMQRZDFWQKTHN34QCYCVUIFRY3SP4Q6Y4PCQ) |
+| Membership tree (ASP) | [`CASIY32M…D2AFFPGH`](https://stellar.expert/explorer/testnet/contract/CASIY32MVZMPZTMD63BIWINFCJZ443LDQQBCTQSXLXTXPEDFD2AFFPGH) |
+| Non-membership tree (ASP) | [`CAL6QJCA…TOCXXGZQH`](https://stellar.expert/explorer/testnet/contract/CAL6QJCAQOI7FPWQHB2H375QYEBPQFHFYFSCJLWPFPRQR2HTOCXXGZQH) |
+
+Every address, the proving key's sha256 and each circuit file's sha256 are in
+[`deployments/testnet.json`](deployments/testnet.json). The server refuses to start, and browsers refuse to prove,
+with any other files.
 
 ## Limitations
 
+The headline gaps; the full list is in [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md), and who is trusted with what is
+in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
+
 - **Testnet only and unaudited**, including our circuit change, the contracts, the signing library and the relay.
-- **Proving key from a one-machine ceremony.** The ceremony ran (`docs/CEREMONY.md`), on the public Perpetual Powers of
-  Tau, but both phase-2 contributions came from the one builder's machine, so whoever controlled it could forge proofs.
-  The live testnet pool (deployed 2026-12-26) uses this ceremony key.
-- **The proof is not post-quantum.** Groth16 on BN254 and FROST on Baby Jubjub are what Stellar can check today; a
-  break of them would allow forged payments (not reading old ones). Notes, documents and key handovers are hybrid
-  post-quantum. Details in `docs/THREAT_MODEL.md`.
+- **A one-machine ceremony** (above).
+- **The proof is not post-quantum.** Groth16 on BN254 and FROST on Baby Jubjub are what Stellar can check today. A
+  break would allow forged payments, but not reading old ones: notes, documents and key handovers are hybrid
+  post-quantum.
 - **Deposits and cash-outs are public** (amount and account). Only payments inside the pool are hidden.
 - **One payment at a time per wallet**; batches run step by step.
-- **One asset per wallet.** Moving value between XLM and USDC means cashing out and adding again, which is public.
-  USDC deposits on testnet come from the relayer's own test USDC (Circle's faucet), capped per day.
+- **One asset per wallet.** Moving between XLM and USDC means cashing out and adding again, which is public.
 - **A malicious host could serve code that reads key shares.** The CSP stops injected scripts, not the host itself;
-  the build fingerprint lets you check, it does not prevent.
+  the build fingerprint lets you check, but it doesn't prevent it.
 - **The relay and relayer see IP addresses and timing.**
 
-All of them, in detail: [docs/LIMITATIONS.md](docs/LIMITATIONS.md). Who is trusted with what, and what is not
-defended: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md). The latest UI review, with before and after pictures: [docs/UI_AUDIT.md](docs/UI_AUDIT.md).
+## Tech stack
 
-## Run it locally
+**On-chain: rules and money**
 
-```sh
+| Technology | How Conclave uses it |
+|---|---|
+| **Stellar testnet, Soroban** | The pool, verifier and membership-tree contracts. Every deposit, payment and cash-out is a pool call with a proof. |
+| **Stellar Private Payments** (Nethermind) | The pool circuits and contracts Conclave builds on (vendored at a pinned commit). |
+| **Groth16 on BN254** | Every spend's proof, checked on-chain by the verifier contract. |
+| **XLM and Circle's testnet USDC** | One pool each, on the same verifier. |
+
+**Cryptography**
+
+| Technology | How Conclave uses it |
+|---|---|
+| **circom 2.2.3, circomlib** | The circuit: the upstream joint-split transaction, plus the FROST signature check. |
+| **snarkjs** | Makes the proof in a browser worker. |
+| **FROST on Baby Jubjub** (frost-babyjubjub) | Threshold signing: distributed key generation, two-round signing, repair of a lost share. |
+| **ML-KEM-1024 + X25519, ML-DSA-87 + Ed25519** (`@noble/post-quantum`, `@noble/curves`) | Sealing and signing every relay document, payment note and key handover, hybrid post-quantum. |
+
+**App and server**
+
+| Technology | How Conclave uses it |
+|---|---|
+| **React 19, Next.js 16** (static export) | The app. Strict CSP: every inline script allowed by its hash only. |
+| **Node 24** | The server: relay, relayer, pool history copy and circuit files, in one process (`Dockerfile`). |
+| **@stellar/stellar-sdk** | Reads the pool, and the relayer's submissions. |
+| **Vercel** | Can serve the app, forwarding the backend's paths to the server (`vercel.json`). |
+| **pnpm 11, Biome, Vitest, Playwright, GitHub Actions** | Install, lint, tests and CI: every push runs lint, typecheck, tests, the circuit build, the contract tests, the app build and the browser tests. |
+
+## Project layout
+
+```text
+conclave/
+├─ circuits/       the pool circuit with the FROST check, and the vendored upstream circuits
+├─ contracts/      Stellar Private Payments' Soroban contracts (vendored) and their tests
+├─ packages/
+│  └─ frost-bjj/   frost-babyjubjub (vendored): FROST signing and the in-circuit Schnorr check
+├─ src/
+│  ├─ core/        setup, approval, proposals, repair, sealing, chat: shared by the app and tests
+│  ├─ relay/       the blind, write-once relay
+│  ├─ relayer/     checks and submits proofs
+│  └─ server/      the server that runs them and serves the app
+├─ web/            the app (Next.js)
+├─ test/           offline tests (no network, no secrets)
+├─ e2e/            browser tests
+├─ live/           testnet runs (spend test XLM; CI never runs them)
+├─ deployments/    the testnet record: addresses, key and circuit hashes, runs
+├─ scripts/        build, ceremony, deploy, guardrails, Vercel output
+└─ docs/           limitations, threat model, API notes, ceremony, deploy, demo script
+```
+
+## Run the checks
+
+You need Node 22 or later, [pnpm](https://pnpm.io) (`corepack enable`), circom 2.2.3 and Rust. No keys or funds.
+
+```bash
 pnpm install
-pnpm circuits:build && pnpm circuits:keys:dev   # needs circom 2.2.3 (above) and Rust
-pnpm dev     # app on :3000 and a dev backend on :8787; sending needs a funded `conclave-relayer` Stellar CLI identity
+pnpm circuits:build && pnpm circuits:keys:dev   # compile the circuits; a throwaway proving key
+pnpm lint
+pnpm typecheck
+pnpm test                                       # offline: no network, no secrets (a few minutes)
+pnpm contracts:test                             # the Rust contract tests
+pnpm build && pnpm e2e                          # the app, then the browser tests (E2E_CHANNEL=chrome for your Chrome)
+pnpm guardrails                                 # no key material, no network from tests
 ```
 
-A fresh development key works for tests and local runs, not against the deployed pool (its verifier was made from
-one specific key). The production server and hosting are in [CONTRIBUTING.md](CONTRIBUTING.md) and
-[docs/DEPLOY.md](docs/DEPLOY.md); the demo script is [docs/DEMO.md](docs/DEMO.md).
+Run it locally with `pnpm dev`: the app on :3000 and a dev backend on :8787. Sending needs a funded
+`conclave-relayer` Stellar CLI identity. A fresh development key works for tests and local runs, but not against the
+deployed pool, whose verifier was made from one specific key.
 
-## Tests
+## Commands that touch the network
 
-```sh
-pnpm test                                   # unit, protocol and proof tests (a few minutes)
-pnpm build && E2E_CHANNEL=chrome pnpm e2e   # browser tests, with your installed Chrome
-pnpm contracts:test
-```
+These spend test XLM and need Stellar CLI identities. CI never runs them.
 
-In the wallet tests the pool is faked (`test/fakePool.ts`): it computes the real circuit's witness for every spend,
-so every constraint, the signature check included, must hold, but it does not make the Groth16 proof. Real proofs
-are made and verified in `test/proof.test.ts`. `pnpm live:*` runs against testnet and spends test XLM; CI never runs
-it.
+| Command | What it does |
+|---|---|
+| `pnpm live:first-payment` | A whole payment on the XLM pool: deposit, approvals, proof, private payment. |
+| `pnpm live:first-payment:usdc` | The same on the USDC pool (needs a USDC trustline and test USDC on `conclave-relayer`). |
+| `pnpm live:approval-flow` | The app's own flow on testnet without a screen: propose, check, approve, sign, prove, submit; a deposit, then a private payment to another team. |
+| `pnpm live:attacks` | Tampered spends simulated by the real pool, and one valid deposit. |
+| `pnpm live:keep-alive` | Extends the pools' and the verifier's rent, so they stay live. |
+| `pnpm deploy:testnet` | Deploys the verifier, pools and trees, and writes `deployments/testnet.json`. Testnet only. |
+| `pnpm ceremony …` | The proving-key ceremony (`docs/CEREMONY.md`); only `beacon` reads the network. |
 
-## Credits
+Hosting the server and the app: [`docs/DEPLOY.md`](docs/DEPLOY.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-- [Stellar Private Payments](https://github.com/NethermindEth/stellar-private-payments) (Nethermind), Apache-2.0:
-  the pool circuits and contracts.
-- [frost-babyjubjub](https://github.com/nvnx7/frost-babyjubjub), MIT: FROST signing.
-- snarkjs and circomlib (GPL-3.0), circom, @noble/* (MIT), @stellar/stellar-sdk (Apache-2.0), React and Next.js (MIT),
-  qrcode-generator (MIT); the Sora and JetBrains Mono fonts (OFL-1.1).
-- Built with Claude Code (an AI coding agent) working with the author.
+## Docs
 
-## Licence
+- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md): who is trusted with what, the 11 attacks, and what is not defended
+- [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md): what is not handled
+- [`docs/API_NOTES.md`](docs/API_NOTES.md): how each external system behaves, as observed or read from source
+- [`docs/CEREMONY.md`](docs/CEREMONY.md): the proving-key ceremony and its record
+- [`docs/DEPLOY.md`](docs/DEPLOY.md): running the server, and the app on Vercel
+- [`docs/DEMO.md`](docs/DEMO.md): the demo script
+- [`docs/UI_AUDIT.md`](docs/UI_AUDIT.md): the UI review, with before and after pictures
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): commands, rules and what CI runs
 
-Our code is Apache-2.0 ([LICENSE](LICENSE)). The app bundle and circuit files include GPL-3.0 code (snarkjs,
-circomlib), so the combined app is offered under GPL-3.0. Every third-party notice, including the fonts, is in
-[web/public/licenses/NOTICES.txt](web/public/licenses/NOTICES.txt).
+## License
+
+Conclave's own code is [MIT](LICENSE). Code adapted from Stellar Private Payments (`contracts/`,
+`circuits/vendor/spp/`, and `circuits/src/groupTransaction.circom`) stays Apache-2.0, and `packages/frost-bjj` is MIT.
+The app bundle and circuit files include GPL-3.0 code (snarkjs, circomlib), so the combined app is offered under
+GPL-3.0. Every third-party notice, the fonts included, is in
+[`web/public/licenses/NOTICES.txt`](web/public/licenses/NOTICES.txt).

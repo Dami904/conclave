@@ -459,7 +459,7 @@ export const ARTICLES: Record<string, Record<string, ReactNode>> = {
 		),
 		source: (
 			<p>
-				Conclave's code is Apache-2.0, shipped with GPL-3.0 proving code, so the whole is offered under GPL-3.0. Every library and font,
+				Conclave's own code is MIT (the parts adapted from Stellar Private Payments stay Apache-2.0), shipped with GPL-3.0 proving code, so the whole is offered under GPL-3.0. Every library and font,
 				with its licence, is listed in the <a href="/licenses/NOTICES.txt">notices</a>.
 			</p>
 		),
