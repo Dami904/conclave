@@ -1,0 +1,61 @@
+{
+  "name": "conclave",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A private team wallet for Stellar: shared control of money in a private pool.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build-web.mjs",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "circuits:build": "node scripts/build-circuits.mjs",
+    "circuits:keys:dev": "node scripts/dev-keys.mjs",
+    "ceremony": "node scripts/ceremony.mjs",
+    "deploy:testnet": "bash scripts/deploy-testnet.sh",
+    "contracts:test": "node scripts/contracts-test.mjs",
+    "live:first-payment": "vitest run --config vitest.live.config.ts live/first-payment.live.ts",
+    "live:first-payment:usdc": "node -e \"process.env.ASSET='USDC'; require('node:child_process').execFileSync('pnpm', ['live:first-payment'], { stdio: 'inherit', shell: true, env: process.env })\"",
+    "live:approval-flow": "vitest run --config vitest.live.config.ts live/approval-flow.live.ts",
+    "live:attacks": "vitest run --config vitest.live.config.ts live/attacks.live.ts",
+    "build:server": "vite build --config vite.server.config.ts",
+    "start": "node dist-server/main.js",
+    "contracts:lint": "node scripts/contracts-test.mjs clippy --all-targets -- -D warnings",
+    "lint": "biome lint --error-on-warnings .",
+    "guardrails": "node scripts/guardrails.mjs",
+    "live:keep-alive": "bash scripts/keep-alive.sh",
+    "live:tx-cost": "node scripts/tx-cost.mjs"
+  },
+  "dependencies": {
+    "@noble/ciphers": "2.4.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.7.1",
+    "@stellar/stellar-sdk": "17.5.0",
+    "circom_runtime": "0.1.28",
+    "qrcode-generator": "1.4.4"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "@fontsource/sora": "6.0.0",
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "circomlib": "2.0.5",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "snarkjs": "0.7.6",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  },
+  "packageManager": "pnpm@11.21.0"
+}

@@ -1,0 +1,150 @@
+# Everything a fresh clone needs, with no secrets. Separate jobs, so one failure
+# never hides another. Circuits are compiled once and a throwaway development
+# proving key is made on the runner (scripts/dev-keys.mjs): no key material is
+# ever stored in the repo. Live testnet checks (pnpm live:*) are not run here:
+# they spend test XLM and need Stellar CLI identities.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm guardrails
+
+  typecheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  circuits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # uncached circom build + dev key setup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Cache circom
+        id: circom
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/circom
+          key: circom-v2.2.3-${{ runner.os }}
+      - name: Install circom 2.2.3 (built from its tagged source)
+        if: steps.circom.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/iden3/circom --tag v2.2.3 circom
+      - run: pnpm circuits:build
+      - name: Development proving key (throwaway, made here)
+        run: pnpm circuits:keys:dev
+      # Only what tests, builds and the verifier need (not the .ptau files).
+      - uses: actions/upload-artifact@v4
+        with:
+          name: circuit-build
+          path: |
+            build/circuits/
+            build/mutants/
+            build/keys/*.zkey
+            build/keys/*_vk.json
+          retention-days: 1
+
+  test:
+    needs: circuits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60 # real Groth16 proofs; ~10 min on a laptop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with: { name: circuit-build, path: build/ }
+      - run: pnpm test
+
+  build:
+    needs: circuits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with: { name: circuit-build, path: build/ }
+      - run: pnpm build
+      - run: pnpm build:server
+
+  e2e:
+    needs: circuits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with: { name: circuit-build, path: build/ }
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      # The real app and relay, in memory, with no relayer and no testnet (e2e/server.ts).
+      - run: pnpm e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-traces, path: test-results/, retention-days: 7 }
+
+  contracts:
+    needs: circuits # the verifier is built with the circuit's verification key
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: pnpm }
+      - uses: actions/download-artifact@v4
+        with: { name: circuit-build, path: build/ }
+      # rust-toolchain.toml pins the version, targets and components.
+      - run: rustup toolchain install
+        working-directory: contracts
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            contracts/target
+          key: contracts-${{ runner.os }}-${{ hashFiles('contracts/Cargo.lock', 'contracts/rust-toolchain.toml') }}
+      - run: cargo fmt --all --check
+        working-directory: contracts
+      - run: pnpm contracts:lint
+        env:
+          CARGO_LOCKED: "1"
+      - run: pnpm contracts:test
+        env:
+          CARGO_LOCKED: "1"

@@ -1,0 +1,4 @@
+6c82b163b7f27d5426c0a1e106d45964408957b1
+
+Local changes: test files import from "vitest" instead of "bun:test". No other changes.
+Source: https://github.com/nvnx7/frost-babyjubjub (MIT). Not audited upstream.

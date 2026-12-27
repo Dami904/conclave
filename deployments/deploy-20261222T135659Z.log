@@ -1,0 +1,16 @@
+ℹ️  Uploading contract WASM…
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 1fdda45929a860323d69f304d7ce96ebef288d3924fddab5aa22ae4287600dea
+⚠️  Wrapping transaction with a fee bump transaction due to a fee of 6628.9609783 XLM.
+ℹ️  Signing fee bump transaction: a6e63590575ff518ec0720cdb2b225a37674c683f27e2a581f9071900cfc3f45
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/a6e63590575ff518ec0720cdb2b225a37674c683f27e2a581f9071900cfc3f45
+ℹ️  Deploying contract using wasm hash 0a2aaef446ba1964cf6c930f3bb897b9e247b953a74d0a5cdfbdc0d3ede16457
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 66cfbed088d6a03c04ab27cfc0b509d863c428cf847cc3cb3a5ad57887d964ed
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/66cfbed088d6a03c04ab27cfc0b509d863c428cf847cc3cb3a5ad57887d964ed
+🔗 https://lab.stellar.org/r/testnet/contract/CABZ6B6NGZUCV5QD42X6CAHAJNMN6DCPB65XTXZJRNI4XJZP4I2Q4J6X
+✅ Deployed!

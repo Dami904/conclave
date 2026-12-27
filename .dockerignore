@@ -1,0 +1,10 @@
+# Only what the Dockerfile copies; never key material other than the public proving key in dist/artifacts.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!packages/
+packages/*/node_modules
+!deployments/testnet.json
+!dist/
+!dist-server/

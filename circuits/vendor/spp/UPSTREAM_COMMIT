@@ -1,0 +1,5 @@
+111c8d2fd35bcd1f5e5fec667903a66ea17cfd34
+
+Local changes: groupTransaction.circom in circuits/src is our adaptation of transaction.circom.
+The vendored files here are unmodified.
+Source: https://github.com/NethermindEth/stellar-private-payments (Apache-2.0; compiled circuits link circomlib, LGPL-3.0).

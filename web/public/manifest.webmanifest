@@ -1,0 +1,11 @@
+{
+	"name": "Conclave",
+	"short_name": "Conclave",
+	"description": "Shared money, private decisions: a team wallet on Stellar testnet.",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#ffffff",
+	"theme_color": "#5b3df5",
+	"icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

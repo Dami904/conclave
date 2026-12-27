@@ -1,0 +1,48 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": [
+			"src/**/*.ts",
+			"web/**/*.ts",
+			"web/**/*.tsx",
+			"!web/.next",
+			"!web/out",
+			"!web/next-env.d.ts",
+			"test/**/*.ts",
+			"live/**/*.ts",
+			"e2e/**/*.ts",
+			"scripts/**/*.mjs",
+			"*.ts"
+		]
+	},
+	"formatter": {
+		"enabled": false
+	},
+	"assist": {
+		"enabled": false
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"style": {
+				"noNonNullAssertion": "off"
+			}
+		},
+		"domains": {
+			"playwright": "none"
+		}
+	},
+	"overrides": [
+		{
+			"includes": [
+				"e2e/**/*.ts"
+			],
+			"linter": {
+				"domains": {
+					"playwright": "recommended"
+				}
+			}
+		}
+	]
+}

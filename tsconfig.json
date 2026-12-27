@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+		"resolveJsonModule": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src", "test", "live", "packages/*/src", "packages/*/test", "vitest.config.ts", "vitest.live.config.ts", "vite.config.ts", "vite.server.config.ts", "vite.e2e.config.ts", "playwright.config.ts", "e2e"]
+}

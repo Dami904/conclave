@@ -1,0 +1,40 @@
+# Private planning notes and local Claude Code setup
+/PLAN.md
+/CLAUDE.md
+/.claude/
+
+# Dependencies and build output
+node_modules/
+dist/
+web/.next/
+web/out/
+*.tsbuildinfo
+web/next-env.d.ts
+build/
+coverage/
+
+# Secrets and key material: never commit
+.env
+.env.*
+*.ptau
+*.zkey
+share-*.json
+*.keyshare
+
+# Dev relay documents (sealed, but per-machine test data)
+.dev-relay/
+
+# Hosted server build and its runtime data
+dist-server/
+data/
+
+# Rust build output, and snapshots the Soroban test framework rewrites on every run
+contracts/target/
+test_snapshots/
+
+# Stellar CLI local identities (secret keys) and machine-local deploy state
+.stellar/
+deployments/testnet.state
+dist-e2e/
+test-results/
+playwright-report/

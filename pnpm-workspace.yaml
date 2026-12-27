@@ -1,0 +1,5 @@
+allowBuilds:
+  # Not needed: tests run without esbuild's install script, so keep it blocked.
+  esbuild: false
+# Only install versions published at least a day ago (a guard against fresh malicious releases).
+minimumReleaseAge: 1440

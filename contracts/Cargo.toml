@@ -1,0 +1,74 @@
+# Conclave's copy of the Stellar Private Payments contracts (Nethermind,
+# Apache-2.0), pinned in ../circuits/vendor/spp/UPSTREAM_COMMIT. Our change:
+# the pool checks a spend's expiry ledger (see CONCLAVE_CHANGES.md).
+[workspace]
+members = [
+    "asp-membership",
+    "asp-non-membership",
+    "circom-groth16-verifier",
+    "circuit-keys",
+    "pool",
+    "pool-core",
+    "soroban-utils",
+    "types",
+]
+resolver = "3"
+
+[workspace.package]
+rust-version = "1.95.0"
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/NethermindEth/stellar-private-transactions"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+asp-membership = { path = "asp-membership" }
+asp-non-membership = { path = "asp-non-membership" }
+circom-groth16-verifier = { path = "circom-groth16-verifier" }
+circuit-keys = { path = "circuit-keys" }
+contract-types = { path = "types" }
+pool = { path = "pool" }
+pool-core = { path = "pool-core" }
+soroban-utils = { path = "soroban-utils" }
+
+anyhow = { version = "1", default-features = false }
+ark-bn254 = { version = "0.6.0", default-features = false, features = ["curve"] }
+ark-ec = { version = "0.6.0", default-features = false }
+ark-ff = { version = "0.6.0", default-features = false }
+ark-groth16 = { version = "0.6.0", default-features = false }
+ark-relations = { version = "0.6.0", default-features = false }
+ark-serialize = { version = "0.6.0", default-features = false }
+ark-std = { version = "0.6.0", default-features = false, features = ["std"] }
+num-bigint = { version = "0.4.8", default-features = false, features = ["serde"] }
+serde_json = { version = "1", default-features = false }
+taceo-poseidon2 = { version = "0.3", default-features = false, features = ["bn254", "t2", "t3", "t4"] }
+soroban-sdk = { version = "29", default-features = false, features = ["hazmat"] }
+
+[workspace.lints.rust]
+missing_docs = "allow"
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+arithmetic_side_effects = "deny"
+cast_lossless = "deny"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_precision_loss = "deny"
+cast_sign_loss = "deny"
+needless_return = "deny"
+panicking_overflow_checks = "deny"
+unwrap_used = "deny"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.dev.package."*"]
+opt-level = 3
