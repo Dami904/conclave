@@ -12,12 +12,14 @@ RUN corepack enable && corepack prepare pnpm@11.21.0 --activate && pnpm install 
 COPY deployments/testnet.json ./deployments/testnet.json
 COPY dist ./dist
 COPY dist-server ./dist-server
+COPY scripts/docker-start.mjs ./docker-start.mjs
 # Relay documents and the pool history copy: mount a persistent volume here.
 ENV DATA_DIR=/data PORT=8080
 RUN mkdir -p /data && chown node:node /data
-USER node
+# No USER line: hosts such as Railway mount the volume owned by root, so docker-start.mjs starts as
+# root only to give /data to the node user, then drops to it before the server starts.
 EXPOSE 8080
 # Unhealthy when the chain cannot be read, or the pool history copy has an error or no sync in 30 minutes
 # (after a 5-minute start, so the first sync has time to finish).
 HEALTHCHECK --interval=60s --timeout=10s --start-period=5m CMD node -e "fetch('http://localhost:8080/health').then(r=>r.json()).then(h=>process.exit(h.ok&&!h.mirrorError&&h.mirrorSecondsSinceSync!==undefined&&h.mirrorSecondsSinceSync<=1800?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "dist-server/main.js"]
+CMD ["node", "docker-start.mjs"]

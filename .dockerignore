@@ -8,3 +8,4 @@ packages/*/node_modules
 !deployments/testnet.json
 !dist/
 !dist-server/
+!scripts/docker-start.mjs
