@@ -6,7 +6,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { digestOf, fileHashes } from "./build-manifest.mjs";
+import { appDigest, fileHashes } from "./build-manifest.mjs";
+import { writeVercelOutput } from "./vercel-output.mjs";
 
 const out = join("web", "out");
 const dist = "dist";
@@ -64,14 +65,24 @@ const ARTIFACTS = {
 	"note_helpers_20.wasm": "build/circuits/note_helpers_20_js/note_helpers_20.wasm",
 	"hash_helpers.wasm": "build/circuits/hash_helpers_js/hash_helpers.wasm",
 };
-mkdirSync(join(dist, "artifacts"), { recursive: true });
-for (const [name, file] of Object.entries(ARTIFACTS)) {
-	if (!existsSync(file)) throw new Error(`missing ${file}: run pnpm circuits:build and the proving key setup first`);
-	copyFileSync(file, join(dist, "artifacts", name));
+// On Vercel (VERCEL=1) the circuit files are not in the repo (the proving key is never committed):
+// the backend serves them, and the Vercel routes forward /artifacts/ to it (scripts/vercel-output.mjs).
+const onVercel = process.env.VERCEL === "1";
+if (!onVercel) {
+	mkdirSync(join(dist, "artifacts"), { recursive: true });
+	for (const [name, file] of Object.entries(ARTIFACTS)) {
+		if (!existsSync(file)) throw new Error(`missing ${file}: run pnpm circuits:build and the proving key setup first`);
+		copyFileSync(file, join(dist, "artifacts", name));
+	}
 }
-// The fingerprint, last, over everything served.
+// The fingerprint, last, over everything served; the digest covers the app's own files (build-manifest.mjs).
 const files = fileHashes(dist);
-const digest = digestOf(files);
+const digest = appDigest(files);
 writeFileSync(join(dist, "build.json"), JSON.stringify({ digest, files }, null, "\t"));
 console.log(`web: build ${digest.slice(0, 16)}`);
+if (onVercel) {
+	const { rpcUrl } = JSON.parse(readFileSync("deployments/testnet.json", "utf8"));
+	const out = writeVercelOutput({ dist, backend: process.env.CONCLAVE_BACKEND_URL, rpcOrigin: new URL(rpcUrl).origin, scripts: [...hashes].sort(), workers: workers.sort() });
+	console.log(`web: Vercel output → ${out}/, backend paths forwarded to ${process.env.CONCLAVE_BACKEND_URL}`);
+}
 console.log(`web: ${htmlFiles.length} page(s), ${hashes.size} inline script hash(es), ${workers.length} worker chunk(s) → ${dist}/`);

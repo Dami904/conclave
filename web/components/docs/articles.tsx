@@ -416,9 +416,9 @@ export const ARTICLES: Record<string, Record<string, ReactNode>> = {
 	verify: {
 		build: (
 			<p>
-				This site reports its build as <BuildMark />, a fingerprint of every file it serves. The site reports it about itself, so it proves
-				nothing alone: build Conclave from its source and run <code>node scripts/check-site.mjs</code> with this site's address, which fetches
-				every file and compares it with yours.
+				This site reports its build as <BuildMark />, a fingerprint of the app's files. The site reports it about itself, so it proves nothing
+				alone: build Conclave from its source and run <code>node scripts/check-site.mjs</code> with this site's address, which fetches every
+				file, the circuit files included, and compares it with yours.
 			</p>
 		),
 		contracts: (

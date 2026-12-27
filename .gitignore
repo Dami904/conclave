@@ -38,3 +38,6 @@ deployments/testnet.state
 dist-e2e/
 test-results/
 playwright-report/
+
+# Vercel build output and local project link
+.vercel/

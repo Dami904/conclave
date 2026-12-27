@@ -189,8 +189,10 @@ What Conclave does not do yet, said plainly.
 
 ## Build fingerprint and installing (added 2026-12-24)
 
-- The footer and Help show the build's fingerprint (sha256 over every served file, from `dist/build.json`). The site
-  reports it about itself, so on its own it proves nothing; `scripts/check-site.mjs` compares a site with a build you
+- The footer and Help show the build's fingerprint (a sha256 over the app's own files, from `dist/build.json`; the
+  circuit files are left out of it so a front end whose circuit files come from the backend, as on Vercel, shows the
+  same fingerprint as a full build). `scripts/check-site.mjs` still fetches and compares every file, circuit files
+  included. The site reports the fingerprint about itself, so on its own it proves nothing; `scripts/check-site.mjs` compares a site with a build you
   made from the source, at the moment you run it. The page could change on the next visit. It checks the files your
   build has; extra files on the site and the response headers (the CSP among them) are not checked.
 - Builds are meant to be reproducible (a fixed Next.js build id); this has not been checked across machines.

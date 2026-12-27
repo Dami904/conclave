@@ -4,13 +4,13 @@
 // differ. A match means the site served the code you built, at the moment you checked.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { digestOf, fileHashes } from "./build-manifest.mjs";
+import { appDigest, fileHashes } from "./build-manifest.mjs";
 
 const site = process.argv[2];
 if (!site || !/^https?:\/\//.test(site)) throw new Error("usage: node scripts/check-site.mjs <site url>");
 const local = fileHashes("dist");
 const mine = JSON.parse(readFileSync("dist/build.json", "utf8"));
-if (mine.digest !== digestOf(local)) throw new Error("dist/ changed since it was built: run pnpm build again");
+if (mine.digest !== appDigest(local)) throw new Error("dist/ changed since it was built: run pnpm build again");
 
 let bad = 0;
 for (const [path, hash] of Object.entries(local)) {

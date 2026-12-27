@@ -1,11 +1,11 @@
-// The build fingerprint: every served file counts (except the deployment's proving key),
-// and any change to any file changes the digest.
+// The build fingerprint: every served file is listed (except the deployment's proving key), any
+// change to any file changes its hash, and the shown digest covers the app's own files.
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
-import { digestOf, fileHashes } from "../scripts/build-manifest.mjs";
+import { appDigest, digestOf, fileHashes } from "../scripts/build-manifest.mjs";
 
 function site(files: Record<string, string>) {
 	const dir = mkdtempSync(join(tmpdir(), "conclave-manifest-"));
@@ -23,5 +23,14 @@ describe("build fingerprint", () => {
 		const b = fileHashes(site({ "index.html": "<p>hi</p>", "_next/x.js": "2" }));
 		expect(digestOf(a)).not.toBe(digestOf(b));
 		expect(digestOf(a)).toBe(digestOf(fileHashes(site({ "_next/x.js": "1", "index.html": "<p>hi</p>", "artifacts/group_tx_2_2.zkey": "other key" }))));
+	});
+
+	it("fingerprints the app's own files only, so a build whose circuit files come from the backend matches a full build", () => {
+		const full = fileHashes(site({ "index.html": "<p>hi</p>", "_next/x.js": "1", "artifacts/group_tx_2_2.wasm": "circuit" }));
+		const front = fileHashes(site({ "index.html": "<p>hi</p>", "_next/x.js": "1" }));
+		expect(appDigest(full)).toBe(appDigest(front));
+		expect(appDigest(full)).toBe(digestOf(front));
+		// Any change to an app file still changes it.
+		expect(appDigest(fileHashes(site({ "index.html": "<p>hi!</p>", "_next/x.js": "1" })))).not.toBe(appDigest(front));
 	});
 });

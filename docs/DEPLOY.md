@@ -40,6 +40,22 @@ The relayer account pays every transaction's fee (~130–160 test XLM each on te
 they enter the pool. Use an account made for this only, never the pool admin: it holds no power over the pool
 (see `docs/THREAT_MODEL.md`). Limits: 12 spends per visitor per hour, 400 per day overall (`src/server/app.ts`).
 
+## Front end on Vercel (optional)
+
+The page can also be served from Vercel, with this server as its backend. On Vercel (`VERCEL=1`) `pnpm build` leaves
+out the circuit files and writes `.vercel/output` (`scripts/vercel-output.mjs`): the static app, the same security
+headers this server sends, and routes that forward `/v1/`, `/pool/history`, `/relayer/`, `/health` and `/artifacts/`
+to the backend. The browser only talks to the Vercel address, so the CSP's `connect-src 'self'` still holds.
+
+| Vercel setting | Value |
+|---|---|
+| `CONCLAVE_BACKEND_URL` | the backend's bare https origin, such as `https://conclave.up.railway.app`; the build stops without it |
+| `ENABLE_EXPERIMENTAL_COREPACK` | `1`, so Vercel uses the pnpm version in `package.json` |
+
+Build and install commands come from `vercel.json`. Behind Vercel the backend sees two proxies (Vercel, then its own
+host), so set `TRUST_PROXY=2` on the backend. The fingerprint is the same as a full build's: it covers the app's own
+files, and `scripts/check-site.mjs` checks the circuit files, which come from the backend, one by one.
+
 ## Check
 
 - `GET /health`: `relayer: true` once the key is set; `soonestExpiryDays` for the pool and verifier.
