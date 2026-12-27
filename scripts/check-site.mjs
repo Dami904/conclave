@@ -1,5 +1,6 @@
 // Compares a running Conclave site with a build made here from the source:
 //   pnpm build && node scripts/check-site.mjs https://<the site>
+// Build on Linux (WSL or Docker on Windows): Linux builds are reproducible, Windows builds differ.
 // Fetches every file in this build's dist/build.json from the site and reports any that
 // differ. A match means the site served the code you built, at the moment you checked.
 import { createHash } from "node:crypto";

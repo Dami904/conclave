@@ -197,7 +197,9 @@ What Conclave does not do yet, said plainly.
   `scripts/check-site.mjs` still fetches and compares every file, circuit files included. The site reports the fingerprint about itself, so on its own it proves nothing; `scripts/check-site.mjs` compares a site with a build you
   made from the source, at the moment you run it. The page could change on the next visit. It checks the files your
   build has; extra files on the site and the response headers (the CSP among them) are not checked.
-- Builds are meant to be reproducible (a fixed Next.js build id); this has not been checked across machines.
+- Builds are reproducible on Linux: on 2026-12-27 CI's three builds (Node 24) and Vercel's build (Node 26) of the same
+  commit gave the same fingerprint. A build on Windows gives a different one (the same on any Windows folder), so
+  check a site from a Linux build: CI's log prints it ("web: build ..."), or build in WSL or Docker.
 - The app can be installed from the browser (web manifest), but there is no service worker: it does not work offline,
   on purpose, so every visit loads code from the server rather than a kept copy.
 
