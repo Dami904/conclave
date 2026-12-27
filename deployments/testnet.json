@@ -17,5 +17,9 @@
   "verificationKeySha256": "205c698ef049de7f9b4b7334963325bd0d56fb67da3669b7682578b9dfed8c80",
   "provingKeySha256": "7bc6c1bc1cd3ae5853154fe28a3f4f0595bb5520ab5ddc6dd2a16a352bbcfe4a",
   "circuitWasmSha256": "066345ff50fc8cc0158fea7f3e5aba54b9df2f66c49d1d2e1de20d2ac50bac89",
+  "helperWasmSha256": {
+    "note_helpers_20": "c11d4dcd07347853ebdd3f1d1bdf73d4ea6dffb3782cf1bffe97c20bbd4cdabf",
+    "hash_helpers": "904d250c1442afbc7ad49e5318e18172c9af9456395e5e78f25ddbaad79b083c"
+  },
   "deployedAt": "2026-12-26T16:42:28Z"
 }

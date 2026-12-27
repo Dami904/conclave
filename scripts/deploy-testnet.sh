@@ -150,6 +150,10 @@ $POOLS
   "verificationKeySha256": "$(sha256sum "$VK" | cut -d' ' -f1)",
   "provingKeySha256": "$(sha256sum "${VK%_vk.json}.zkey" | cut -d' ' -f1)",
   "circuitWasmSha256": "$(sha256sum "$PWD/build/circuits/group_tx_2_2_js/group_tx_2_2.wasm" | cut -d' ' -f1)",
+  "helperWasmSha256": {
+    "note_helpers_$LEVELS": "$(sha256sum "$PWD/build/circuits/note_helpers_${LEVELS}_js/note_helpers_${LEVELS}.wasm" | cut -d' ' -f1)",
+    "hash_helpers": "$(sha256sum "$PWD/build/circuits/hash_helpers_js/hash_helpers.wasm" | cut -d' ' -f1)"
+  },
   "deployedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 JSON

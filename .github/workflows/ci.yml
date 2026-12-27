@@ -98,6 +98,9 @@ jobs:
         with: { name: circuit-build, path: build/ }
       - run: pnpm build
       - run: pnpm build:server
+      # The Vercel build (scripts/vercel-output.mjs): routes written, circuit files left to the backend.
+      - run: VERCEL=1 CONCLAVE_BACKEND_URL=https://backend.example.app pnpm build
+      - run: test -f .vercel/output/config.json && test ! -e .vercel/output/static/artifacts
 
   e2e:
     needs: circuits

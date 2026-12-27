@@ -191,8 +191,10 @@ What Conclave does not do yet, said plainly.
 
 - The footer and Help show the build's fingerprint (a sha256 over the app's own files, from `dist/build.json`; the
   circuit files are left out of it so a front end whose circuit files come from the backend, as on Vercel, shows the
-  same fingerprint as a full build). `scripts/check-site.mjs` still fetches and compares every file, circuit files
-  included. The site reports the fingerprint about itself, so on its own it proves nothing; `scripts/check-site.mjs` compares a site with a build you
+  same fingerprint as a full build). Leaving them out is safe because the browser checks every circuit file it loads
+  (the proving key, the circuit and the two helper circuits) against sha256 values in `deployments/testnet.json`,
+  which is part of the fingerprinted app, and a production build refuses one that does not match.
+  `scripts/check-site.mjs` still fetches and compares every file, circuit files included. The site reports the fingerprint about itself, so on its own it proves nothing; `scripts/check-site.mjs` compares a site with a build you
   made from the source, at the moment you run it. The page could change on the next visit. It checks the files your
   build has; extra files on the site and the response headers (the CSP among them) are not checked.
 - Builds are meant to be reproducible (a fixed Next.js build id); this has not been checked across machines.
@@ -229,7 +231,10 @@ What Conclave does not do yet, said plainly.
   and no backup of `DATA_DIR`.
 - **Rate limits live in memory** (12 spends per visitor per hour, 400 per day overall, 500 test XLM, or 500 test
   USDC, of deposits a day per pool) and reset when the server restarts. Visitors are told apart by IP address (behind `TRUST_PROXY` proxies, the
-  address the proxy saw), which a determined visitor can still change.
+  address the proxy saw), which a determined visitor can still change. With the front end on Vercel, the backend's own
+  address stays reachable: calling it directly, past Vercel, lets a visitor pick the address the server sees, so the
+  per-visitor limits can be bypassed and only the daily budgets hold. (A fix would be a shared secret header added by
+  the Vercel routes; not done.)
 - **The relay's own limits have not been load-tested.** It caps document sizes and refuses writes to slots already
   taken, but a visitor could still create many wallets, chat rooms or direct chats and fill the disk.
 - **The relayer pays every fee** (9 to ~160 test XLM a transaction) and funds faucet deposits from its own test XLM.
@@ -237,5 +242,7 @@ What Conclave does not do yet, said plainly.
 - **Contract rent.** The pool stays live only while its rent is paid (`scripts/keep-alive.sh`; testnet prices move, from ~1,360 test XLM a day priced on 2026-12-22 to 4.25 test XLM for 14 days paid on 2026-12-26).
   If it lapses, payments fail until the pool is restored; the hosted relayer restores it automatically before its
   next payment, if it has the test XLM to pay for that.
-- **The proving key is served from the host** (13.5 MB, checked against its recorded sha256 at start). A visitor's
-  browser trusts the host to serve the right circuit files and app code.
+- **The proving key is served from the backend** (13.5 MB, checked against its recorded sha256 at start, as are the
+  circuit and helper circuits). The page and the circuit files may come from different hosts (Vercel and the backend);
+  the browser checks the circuit files' hashes, but whoever serves the page can still serve altered code (see the
+  build fingerprint).

@@ -27,7 +27,7 @@ export interface Artifacts {
 
 const key = (path: string, sha: string) => `${path}?key=${sha}`;
 
-async function download(deps: ArtifactDeps, path: string): Promise<Uint8Array> {
+async function download(deps: Pick<ArtifactDeps, "fetchFn">, path: string): Promise<Uint8Array> {
 	const r = await deps.fetchFn(path);
 	if (!r.ok) throw new Error(`could not load ${path} (HTTP ${r.status})`);
 	return new Uint8Array(await r.arrayBuffer());
@@ -78,4 +78,51 @@ export async function loadArtifacts(deps: ArtifactDeps, paths: { wasm: string; z
 		}
 	}
 	return done(wasm, zkey, "network");
+}
+
+/**
+ * A helper circuit (note commitments, hashes), checked against the deployment record like the
+ * prover's files: they come from the backend, which need not be the host that served the page.
+ * A production build refuses a file that does not match; a development build goes on and says so.
+ */
+export async function checkHelper(
+	name: string,
+	bytes: Uint8Array,
+	want: string | undefined,
+	deps: Pick<ArtifactDeps, "sha256" | "log">,
+	opts: { strict?: boolean } = {},
+): Promise<Uint8Array> {
+	if (!want) return bytes;
+	const got = await deps.sha256(bytes);
+	if (got === want) return bytes;
+	deps.log(`the ${name} circuit is not the deployed one${opts.strict ? "" : " (a local build?)"}`, { expected: want, got });
+	if (opts.strict) throw new Error(`The ${name} circuit is not the deployed one: this site is serving files the pool would refuse. Payments cannot be sent from it.`);
+	return bytes;
+}
+
+/**
+ * Downloads a helper circuit and checks it. `record` is the deployment's helperWasmSha256: when it
+ * exists, a production build also refuses a helper it does not list (a renamed file, other levels).
+ */
+export async function loadHelper(
+	name: string,
+	deps: Pick<ArtifactDeps, "fetchFn" | "sha256" | "log">,
+	record: Record<string, string> | undefined,
+	opts: { strict?: boolean } = {},
+): Promise<Uint8Array> {
+	const want = record?.[name];
+	if (record && !want && opts.strict) throw new Error(`The deployment record has no recorded hash for ${name}: payments cannot be sent from this build.`);
+	return checkHelper(name, await download(deps, `/artifacts/${name}.wasm`), want, deps, opts);
+}
+
+/** One shared attempt at a time; a result is kept, a failure is forgotten so the next call tries again. */
+export function retryOnFailure<T>(make: () => Promise<T>): () => Promise<T> {
+	let p: Promise<T> | undefined;
+	return () => {
+		p ??= make().catch((e) => {
+			p = undefined;
+			throw e;
+		});
+		return p;
+	};
 }

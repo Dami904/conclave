@@ -30,7 +30,7 @@ which ones. Built on Nethermind's Stellar Private Payments and frost-babyjubjub.
 
 | | |
 |---|---|
-| Unit, protocol and proof tests | 374 in 59 files, no secrets, no network |
+| Unit, protocol and proof tests | 390 in 61 files, no secrets, no network |
 | Browser tests | 4 (Playwright, the built app, an in-memory relay) |
 | Tampered spends the testnet pool refuses | 5 of 5 (below) |
 | Contracts on testnet | verifier, pool, two ASP trees, token |

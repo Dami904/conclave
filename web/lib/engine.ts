@@ -1,5 +1,6 @@
 // Browser side of the heavy lifting: circuit hashing, proving, reading the
 // pool from Stellar RPC, and handing proven spends to the relayer.
+import { loadHelper, retryOnFailure } from "./artifactCache";
 import { loadProgress } from "./loadProgress";
 import { relayerAddressFrom } from "./relayerInfo";
 import { rpc } from "@stellar/stellar-sdk";
@@ -21,17 +22,28 @@ import type { TransactRequest, TransactResult } from "../../src/relayer/transact
 export { deployment };
 const server = new rpc.Server(deployment.rpcUrl);
 
+const helperSha256 = (deployment as { helperWasmSha256?: Record<string, string> }).helperWasmSha256;
+
 async function loadCalc(name: string): Promise<Calc> {
-	const res = await fetch(`/artifacts/${name}.wasm`);
-	if (!res.ok) throw new Error(`could not load ${name} (${res.status})`);
-	return WitnessCalculatorBuilder(new Uint8Array(await res.arrayBuffer())) as Promise<Calc>;
+	const bytes = await loadHelper(
+		name,
+		{
+			// Revalidated each load: a browser-cached copy from before a redeploy would fail the check.
+			fetchFn: (u) => fetch(u, { cache: "no-cache" }),
+			sha256: async (b) => bytesToHex(new Uint8Array(await crypto.subtle.digest("SHA-256", b as Uint8Array<ArrayBuffer>))),
+			log: (msg, detail) => console.warn(`hasher: ${msg}`, detail ?? ""),
+		},
+		helperSha256,
+		// Production builds refuse files the pool would refuse; `next dev` may run with a local build.
+		{ strict: process.env.NODE_ENV === "production" },
+	);
+	return WitnessCalculatorBuilder(bytes) as Promise<Calc>;
 }
 
-let hasherP: Promise<CircuitHasher> | undefined;
-export function hasher(): Promise<CircuitHasher> {
-	hasherP ??= Promise.all([loadCalc("note_helpers_20"), loadCalc("hash_helpers")]).then(([n, h]) => makeHasher(n, h, deployment.levels));
-	return hasherP;
-}
+// Every wallet refresh asks for this; a failed load (a network blip) is tried again on the next one.
+export const hasher: () => Promise<CircuitHasher> = retryOnFailure(() =>
+	Promise.all([loadCalc(`note_helpers_${deployment.levels}`), loadCalc("hash_helpers")]).then(([n, h]) => makeHasher(n, h, deployment.levels)),
+);
 
 export async function latestLedger(): Promise<number> {
 	return (await server.getLatestLedger()).sequence;

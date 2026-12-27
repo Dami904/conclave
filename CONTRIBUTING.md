@@ -19,6 +19,7 @@ pnpm circuits:keys:dev      # a throwaway development proving key, made on this 
 | `node scripts/check-site.mjs <url>` | `pnpm build`; network | fetches every file of a running site and compares it with your build (`dist/build.json`) |
 | `pnpm contracts:test` | Rust (`contracts/rust-toolchain.toml`), the circuit build | contract tests |
 | `pnpm build`, `pnpm build:server` | the circuit build | the app (Next.js static export into dist/, with its inline-script hashes for the CSP) and the hosted server |
+| `VERCEL=1 CONCLAVE_BACKEND_URL=https://… pnpm build` | nothing beyond the repo | the Vercel build (`vercel.json`, `scripts/vercel-output.mjs`): the app plus routes that forward the backend paths; see `docs/DEPLOY.md`, "Front end on Vercel" |
 | `pnpm dev` | the Stellar CLI with a funded `conclave-relayer` testnet identity | the app (Next.js, http://localhost:3000) plus a dev backend on :8787 (relay, relayer, history copy, circuits) against testnet |
 | `pnpm ceremony phase1\|init\|contribute\|beacon\|verify` | the circuit build; the 2^15 phase-1 file (see below); network only for `beacon` (testnet Horizon) | the proving-key ceremony: writes `build/ceremony/` (git-ignored) and the public record `docs/CEREMONY.md` |
 | `pnpm live:*`, `pnpm deploy:testnet` | Stellar CLI identities with test XLM | testnet checks and deploys: **they spend test XLM**, CI never runs them |

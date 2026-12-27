@@ -9,8 +9,6 @@
 //                   (the key stays in the CLI's store)
 //   TRUST_PROXY=N   N trusted proxies in front (usually 1 on a host): the visitor address is the Nth
 //                   X-Forwarded-For entry from the right. Unset: the socket address.
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { Keypair, Networks, rpc } from "@stellar/stellar-sdk";
@@ -22,6 +20,7 @@ import { sdkGateway } from "../relayer/sdkGateway";
 import { cliSigner } from "../relayer/cliSigner";
 import { execFileSync } from "node:child_process";
 import { MAX_REQUEST_BYTES, checkBuildRecord, createApp, visitorOf } from "./app";
+import { checkArtifactFiles } from "./artifacts";
 import { readCapped } from "./readBody";
 import { LOW_RELAYER_XLM, readLifetimes, readXlm } from "./lifetime";
 import { type PoolInfo, poolFor, poolsOf } from "../core/assets";
@@ -36,18 +35,7 @@ checkBuildRecord(staticDir);
 // The proving key must be the one the deployed verifier was made from; any other
 // key gives proofs the pool refuses (error 7). Stop now rather than serve it.
 const artifactsDir = env.ARTIFACTS_DIR ?? join(staticDir, "artifacts");
-const zkey = join(artifactsDir, "group_tx_2_2.zkey");
-if (!existsSync(zkey)) throw new Error(`missing ${zkey}`);
-const zkeySha = createHash("sha256").update(readFileSync(zkey)).digest("hex");
-if (zkeySha !== deployment.provingKeySha256) {
-	throw new Error(`${zkey} is not the deployed circuit's proving key (sha256 ${zkeySha}, expected ${deployment.provingKeySha256})`);
-}
-// The circuit itself, likewise (recorded since 2026-12-24; older records lack it).
-const wasm = join(artifactsDir, "group_tx_2_2.wasm");
-const wantWasm = (deployment as { circuitWasmSha256?: string }).circuitWasmSha256;
-if (wantWasm && createHash("sha256").update(readFileSync(wasm)).digest("hex") !== wantWasm) {
-	throw new Error(`${wasm} is not the deployed circuit (expected sha256 ${wantWasm}); rebuild the circuits from this source`);
-}
+checkArtifactFiles(artifactsDir, deployment);
 
 const xlmPool = poolFor(deployment, "XLM");
 const mirror = new HistoryMirror(new rpc.Server(deployment.rpcUrl), xlmPool.pool, xlmPool.deployedLedger, join(dataDir, "pool-history.json"), consoleLogger);
