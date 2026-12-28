@@ -52,7 +52,7 @@ to the backend. The browser only talks to the Vercel address, so the CSP's `conn
 |---|---|
 | `CONCLAVE_BACKEND_URL` | the backend's bare https origin, such as `https://conclave.up.railway.app`; the build stops without it |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`, so Vercel uses the pnpm version in `package.json` |
-| `PROXY_SECRET` | a random value of 32+ characters (`openssl rand -hex 32`), **the same on the backend**. Vercel adds it as `x-conclave-proxy` to every request it forwards, and the backend refuses any other caller with 403 (its own loopback health check aside), so its own address cannot be used to dodge the per-visitor limits. The build stops without it |
+| `PROXY_SECRET` | a random value of 32+ letters or digits (`openssl rand -hex 32`), **the same on the backend**. The build writes it into the routing config, which is never served; Vercel adds it as `x-conclave-proxy` to every request it forwards, and the backend refuses any other caller with 403 (its own loopback health check aside), so its own address cannot be used to dodge the per-visitor limits. The build stops without it |
 
 Build and install commands come from `vercel.json`. Behind Vercel the backend sees two proxies (Vercel, then its own
 host), so set `TRUST_PROXY=2` on the backend. The fingerprint is the same as a full build's: it covers the app's own

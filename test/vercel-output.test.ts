@@ -42,7 +42,7 @@ describe("vercel output", () => {
 		expect(proxied.length).toBe(5);
 		for (const r of proxied) {
 			expect(r.transforms, r.src).toEqual([
-				{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: "$PROXY_SECRET", env: ["PROXY_SECRET"] },
+				{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: "s".repeat(32) },
 			]);
 		}
 		// Nothing else carries the secret.
@@ -60,7 +60,7 @@ describe("vercel output", () => {
 	});
 
 	it("refuses to build without a proxy secret, which would leave the backend refusing the site", () => {
-		for (const bad of [undefined, "", "short"]) {
+		for (const bad of [undefined, "", "short", `${"s".repeat(32)} x`, `${"s".repeat(32)}\n`]) {
 			expect(() => config({ proxySecret: bad }), String(bad)).toThrow(/PROXY_SECRET/);
 		}
 	});

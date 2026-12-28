@@ -31,16 +31,17 @@ const regexEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The routes: headers first (they continue), then the backend paths, then the files, then the 404 page. */
 export function vercelConfig({ backend, rpcOrigin, scripts, workers, proxySecret }) {
-	if (typeof proxySecret !== "string" || proxySecret.length < 32) {
-		throw new Error("PROXY_SECRET must be set on Vercel (32+ characters, the same value as on the backend): the backend refuses requests without it");
+	if (typeof proxySecret !== "string" || !/^[A-Za-z0-9_-]{32,}$/.test(proxySecret)) {
+		throw new Error("PROXY_SECRET must be set on Vercel (32+ letters, digits, - or _, the same value as on the backend): the backend refuses requests without it");
 	}
 	const url = URL.canParse(backend ?? "") ? new URL(backend) : undefined;
 	if (url?.protocol !== "https:" || backend !== url.origin) {
 		throw new Error("CONCLAVE_BACKEND_URL must be the backend's bare https origin, such as https://conclave.up.railway.app");
 	}
-	// Every forwarded request carries the site's secret (the PROXY_SECRET environment variable on
-	// Vercel, read when the request is forwarded), so the backend can refuse anyone calling it directly.
-	const signed = [{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: "$PROXY_SECRET", env: ["PROXY_SECRET"] }];
+	// Every forwarded request carries the site's secret, so the backend can refuse anyone calling it
+	// directly. The value is written into the routing config at build time (Vercel does not expand
+	// $VARIABLES there); that config is never served, and `set` replaces any header a visitor sends.
+	const signed = [{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: proxySecret }];
 	return {
 		version: 3,
 		routes: [
