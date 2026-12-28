@@ -34,6 +34,7 @@ DATA_DIR=/data PORT=8080 node dist-server/main.js        # or: docker build -t c
 | `PORT` | default 8080 |
 | `DATA_DIR` | relay documents and the pool history copy; **must persist** across restarts and deploys (a volume). The image starts as root only to give this directory to the unprivileged `node` user (`scripts/docker-start.mjs`), since hosts such as Railway mount volumes owned by root, then runs the server as `node` |
 | `RELAYER_SECRET` | secret key of the relayer account (testnet), set as a secret in the host's settings, never in a file. Without it the app is read-only: wallets open, nothing can be sent. On Railway, set it on the service itself; a project Shared Variable is not seen until the service references it as `${{shared.RELAYER_SECRET}}`. `/health` shows `"relayer": true` once it is read |
+| `PROXY_SECRET` | behind Vercel: the same value as on Vercel. Only requests carrying it (and the container's own health check) are served. Unset: callers on any address are served |
 | `TRUST_PROXY=N` | the number of proxies in front of the server (usually 1 on a host). The visitor address is the Nth `X-Forwarded-For` entry from the right; entries further left are whatever the client sent. Unset: the socket address |
 
 The relayer account pays every transaction's fee (~130–160 test XLM each on testnet) and receives deposits before
@@ -51,6 +52,7 @@ to the backend. The browser only talks to the Vercel address, so the CSP's `conn
 |---|---|
 | `CONCLAVE_BACKEND_URL` | the backend's bare https origin, such as `https://conclave.up.railway.app`; the build stops without it |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`, so Vercel uses the pnpm version in `package.json` |
+| `PROXY_SECRET` | a random value of 32+ characters (`openssl rand -hex 32`), **the same on the backend**. Vercel adds it as `x-conclave-proxy` to every request it forwards, and the backend refuses any other caller with 403 (its own loopback health check aside), so its own address cannot be used to dodge the per-visitor limits. The build stops without it |
 
 Build and install commands come from `vercel.json`. Behind Vercel the backend sees two proxies (Vercel, then its own
 host), so set `TRUST_PROXY=2` on the backend. The fingerprint is the same as a full build's: it covers the app's own

@@ -30,11 +30,17 @@ function securityHeaders(rpcOrigin, scriptHashes) {
 const regexEscape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The routes: headers first (they continue), then the backend paths, then the files, then the 404 page. */
-export function vercelConfig({ backend, rpcOrigin, scripts, workers }) {
+export function vercelConfig({ backend, rpcOrigin, scripts, workers, proxySecret }) {
+	if (typeof proxySecret !== "string" || proxySecret.length < 32) {
+		throw new Error("PROXY_SECRET must be set on Vercel (32+ characters, the same value as on the backend): the backend refuses requests without it");
+	}
 	const url = URL.canParse(backend ?? "") ? new URL(backend) : undefined;
 	if (url?.protocol !== "https:" || backend !== url.origin) {
 		throw new Error("CONCLAVE_BACKEND_URL must be the backend's bare https origin, such as https://conclave.up.railway.app");
 	}
+	// Every forwarded request carries the site's secret (the PROXY_SECRET environment variable on
+	// Vercel, read when the request is forwarded), so the backend can refuse anyone calling it directly.
+	const signed = [{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: "$PROXY_SECRET", env: ["PROXY_SECRET"] }];
 	return {
 		version: 3,
 		routes: [
@@ -43,11 +49,11 @@ export function vercelConfig({ backend, rpcOrigin, scripts, workers }) {
 			// A worker's CSP comes from its own cached response, so workers are never cached for good.
 			...workers.map((w) => ({ src: regexEscape(w), headers: { "cache-control": "no-cache" }, continue: true })),
 			{ src: "/_next/static/(.*)", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
-			{ src: "/v1/(.*)", dest: `${backend}/v1/$1` },
-			{ src: "/pool/history", dest: `${backend}/pool/history` },
-			{ src: "/relayer/(info|transact)", dest: `${backend}/relayer/$1` },
-			{ src: "/health", dest: `${backend}/health` },
-			{ src: "/artifacts/([a-z0-9_.]+)", dest: `${backend}/artifacts/$1` },
+			{ src: "/v1/(.*)", dest: `${backend}/v1/$1`, transforms: signed },
+			{ src: "/pool/history", dest: `${backend}/pool/history`, transforms: signed },
+			{ src: "/relayer/(info|transact)", dest: `${backend}/relayer/$1`, transforms: signed },
+			{ src: "/health", dest: `${backend}/health`, transforms: signed },
+			{ src: "/artifacts/([a-z0-9_.]+)", dest: `${backend}/artifacts/$1`, transforms: signed },
 			{ handle: "filesystem" },
 			{ src: "/(.*)", status: 404, dest: "/404.html" },
 		],
@@ -55,8 +61,8 @@ export function vercelConfig({ backend, rpcOrigin, scripts, workers }) {
 }
 
 /** Writes .vercel/output: dist/ as the static files, and the routes. */
-export function writeVercelOutput({ dist, backend, rpcOrigin, scripts, workers }) {
-	const config = vercelConfig({ backend, rpcOrigin, scripts, workers });
+export function writeVercelOutput({ dist, backend, rpcOrigin, scripts, workers, proxySecret }) {
+	const config = vercelConfig({ backend, rpcOrigin, scripts, workers, proxySecret });
 	const out = ".vercel/output";
 	rmSync(out, { recursive: true, force: true });
 	mkdirSync(out, { recursive: true });

@@ -7,6 +7,8 @@
 //                   never in a file in the repo. Without it the app works read-only: nothing can be sent.
 //   RELAYER_CLI_IDENTITY  local runs only, instead of RELAYER_SECRET: sign with this Stellar CLI identity
 //                   (the key stays in the CLI's store)
+//   PROXY_SECRET    with the same value set on Vercel: only requests Vercel forwards (it adds the
+//                   secret as x-conclave-proxy) and the container's own health check are served
 //   TRUST_PROXY=N   N trusted proxies in front (usually 1 on a host): the visitor address is the Nth
 //                   X-Forwarded-For entry from the right. Unset: the socket address.
 import { createServer } from "node:http";
@@ -19,7 +21,7 @@ import { HistoryMirror } from "../relayer/historyMirror";
 import { sdkGateway } from "../relayer/sdkGateway";
 import { cliSigner } from "../relayer/cliSigner";
 import { execFileSync } from "node:child_process";
-import { MAX_REQUEST_BYTES, checkBuildRecord, createApp, visitorOf } from "./app";
+import { MAX_REQUEST_BYTES, checkBuildRecord, createApp, fromSite, visitorOf } from "./app";
 import { checkArtifactFiles } from "./artifacts";
 import { readCapped } from "./readBody";
 import { LOW_RELAYER_XLM, readLifetimes, readXlm } from "./lifetime";
@@ -115,6 +117,12 @@ const handle = createApp({
 	log: consoleLogger,
 });
 
+// Set on the backend and on Vercel alike: the backend then answers only requests forwarded by the site.
+const proxySecret = env.PROXY_SECRET || undefined;
+if (proxySecret) consoleLogger.info("only requests through the site are served (PROXY_SECRET set)");
+else consoleLogger.info("no PROXY_SECRET: the backend answers callers on any address");
+const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
 const server = createServer(async (req, res) => {
 	try {
 		// Cap the body before and while reading it: one huge upload must not exhaust memory.
@@ -122,6 +130,10 @@ const server = createServer(async (req, res) => {
 		if (!body) {
 			res.writeHead(413, { connection: "close" }).end();
 			req.destroy();
+			return;
+		}
+		if (!fromSite(header(req.headers["x-conclave-proxy"]), req.socket.remoteAddress, proxySecret)) {
+			res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("Use the site's own address.\n");
 			return;
 		}
 		const headers = new Headers();

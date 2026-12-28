@@ -5,7 +5,8 @@
 //
 // The server can write to DATA_DIR, so a compromised server could plant links there for the next
 // root start. Every entry is therefore re-owned with lchown (the link itself, never its target),
-// a link is never walked into, and DATA_DIR itself must be a plain directory.
+// a link is never walked into, a hard-linked file (whose other name may be anywhere on the same
+// file system) is left as is, and DATA_DIR itself must be a plain directory.
 import * as nodeFs from "node:fs";
 import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +14,8 @@ import { fileURLToPath } from "node:url";
 // The node user of the official node images; the Dockerfile fails the build if that changes.
 const NODE_UID = 1000;
 const NODE_GID = 1000;
+// Failures kept for the log; the rest are only counted, so a broken volume cannot use up memory.
+const KEEP_FAILURES = 20;
 
 /** The data directory to hand over: absolute, not the root, and not holding this script. */
 export function checkDataDir(dir, scriptDir) {
@@ -30,9 +33,14 @@ export function handOver(dir, uid, gid, fs = nodeFs) {
 	fs.mkdirSync(dir, { recursive: true });
 	const top = fs.lstatSync(dir);
 	if (top.isSymbolicLink() || !top.isDirectory()) throw new Error(`${dir} is not a plain directory`);
-	const result = { seen: 0, changed: 0, failed: [] };
+	const result = { seen: 0, changed: 0, failed: [], failedCount: 0 };
+	const fail = (line) => {
+		result.failedCount++;
+		if (result.failed.length < KEEP_FAILURES) result.failed.push(line);
+	};
 	const fix = (p, st) => {
 		if (st.uid === uid && st.gid === gid) return;
+		if (!st.isDirectory() && !st.isSymbolicLink() && st.nlink > 1) return fail(`${p}: hard-linked, left as is`);
 		fs.lchownSync(p, uid, gid);
 		result.changed++;
 	};
@@ -44,7 +52,7 @@ export function handOver(dir, uid, gid, fs = nodeFs) {
 		try {
 			entries = fs.readdirSync(d, { withFileTypes: true });
 		} catch (e) {
-			result.failed.push(`${d}: ${e.code ?? e.message}`);
+			fail(`${d}: ${e.code ?? e.message}`);
 			continue;
 		}
 		for (const { name } of entries) {
@@ -55,7 +63,7 @@ export function handOver(dir, uid, gid, fs = nodeFs) {
 				fix(p, st);
 				if (!st.isSymbolicLink() && st.isDirectory()) stack.push(p);
 			} catch (e) {
-				result.failed.push(`${p}: ${e.code ?? e.message}`);
+				fail(`${p}: ${e.code ?? e.message}`);
 			}
 		}
 	}
@@ -77,10 +85,10 @@ export async function start({ env, proc, fs, scriptDir, log, importServer }) {
 		const dir = checkDataDir(env.DATA_DIR ?? "/data", scriptDir);
 		const began = Date.now();
 		const r = handOver(dir, NODE_UID, NODE_GID, fs);
-		for (const f of r.failed.slice(0, 20)) log(`docker-start: could not hand over ${f}`);
-		if (r.failed.length > 20) log(`docker-start: ... and ${r.failed.length - 20} more`);
+		for (const f of r.failed) log(`docker-start: could not hand over ${f}`);
+		if (r.failedCount > r.failed.length) log(`docker-start: ... and ${r.failedCount - r.failed.length} more`);
 		log(
-			`docker-start: ${dir} handed to ${NODE_UID}:${NODE_GID} (${r.seen} entries, ${r.changed} changed, ${r.failed.length} failed, ${Date.now() - began} ms)`,
+			`docker-start: ${dir} handed to ${NODE_UID}:${NODE_GID} (${r.seen} entries, ${r.changed} changed, ${r.failedCount} failed, ${Date.now() - began} ms)`,
 		);
 		dropTo(NODE_UID, NODE_GID, proc);
 	}

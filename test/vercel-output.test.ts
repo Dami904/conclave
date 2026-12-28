@@ -5,11 +5,12 @@ import { securityHeaders } from "../src/server/app";
 // @ts-expect-error plain .mjs script
 import { vercelConfig } from "../scripts/vercel-output.mjs";
 
-type Route = { src?: string; dest?: string; status?: number; headers?: Record<string, string>; continue?: boolean; handle?: string };
+type Transform = { type: string; op: string; target: { key: string }; args: string; env?: string[] };
+type Route = { src?: string; dest?: string; status?: number; headers?: Record<string, string>; continue?: boolean; handle?: string; transforms?: Transform[] };
 const backend = "https://conclave-backend.example.app";
 const rpcOrigin = "https://soroban-testnet.stellar.org";
 const scripts = ["'sha256-abc='"];
-const config = (over: Record<string, unknown> = {}) => vercelConfig({ backend, rpcOrigin, scripts, workers: ["/_next/static/chunks/w.js"], ...over }) as { version: number; routes: Route[] };
+const config = (over: Record<string, unknown> = {}) => vercelConfig({ backend, rpcOrigin, scripts, workers: ["/_next/static/chunks/w.js"], proxySecret: "s".repeat(32), ...over }) as { version: number; routes: Route[] };
 
 describe("vercel output", () => {
 	it("sends the server's own security headers on every page", () => {
@@ -35,6 +36,19 @@ describe("vercel output", () => {
 		expect(routes.at(-1)).toEqual({ src: "/(.*)", status: 404, dest: "/404.html" });
 	});
 
+	it("signs every forwarded request with the site's secret, so the backend can refuse direct callers", () => {
+		const { routes } = config();
+		const proxied = routes.filter((r) => r.dest?.startsWith(backend));
+		expect(proxied.length).toBe(5);
+		for (const r of proxied) {
+			expect(r.transforms, r.src).toEqual([
+				{ type: "request.headers", op: "set", target: { key: "x-conclave-proxy" }, args: "$PROXY_SECRET", env: ["PROXY_SECRET"] },
+			]);
+		}
+		// Nothing else carries the secret.
+		expect(routes.filter((r) => r.transforms && !r.dest?.startsWith(backend))).toEqual([]);
+	});
+
 	it("never serves the build's own hash list, and caches hashed files but not workers", () => {
 		const { routes } = config();
 		expect(routes.find((r) => r.src === "/csp-hashes.json")?.status).toBe(404);
@@ -43,6 +57,12 @@ describe("vercel output", () => {
 		expect(routes[worker]?.headers?.["cache-control"]).toBe("no-cache");
 		expect(routes[hashed]?.headers?.["cache-control"]).toBe("public, max-age=31536000, immutable");
 		expect(worker).toBeLessThan(hashed);
+	});
+
+	it("refuses to build without a proxy secret, which would leave the backend refusing the site", () => {
+		for (const bad of [undefined, "", "short"]) {
+			expect(() => config({ proxySecret: bad }), String(bad)).toThrow(/PROXY_SECRET/);
+		}
 	});
 
 	it("refuses a backend that is not a bare https origin", () => {

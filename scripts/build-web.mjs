@@ -82,7 +82,7 @@ writeFileSync(join(dist, "build.json"), JSON.stringify({ digest, files }, null, 
 console.log(`web: build ${digest.slice(0, 16)}`);
 if (onVercel) {
 	const { rpcUrl } = JSON.parse(readFileSync("deployments/testnet.json", "utf8"));
-	const out = writeVercelOutput({ dist, backend: process.env.CONCLAVE_BACKEND_URL, rpcOrigin: new URL(rpcUrl).origin, scripts: [...hashes].sort(), workers: workers.sort() });
+	const out = writeVercelOutput({ dist, backend: process.env.CONCLAVE_BACKEND_URL, rpcOrigin: new URL(rpcUrl).origin, scripts: [...hashes].sort(), workers: workers.sort(), proxySecret: process.env.PROXY_SECRET });
 	console.log(`web: Vercel output → ${out}/, backend paths forwarded to ${process.env.CONCLAVE_BACKEND_URL}`);
 }
 console.log(`web: ${htmlFiles.length} page(s), ${hashes.size} inline script hash(es), ${workers.length} worker chunk(s) → ${dist}/`);

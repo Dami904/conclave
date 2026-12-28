@@ -205,7 +205,7 @@ Ranked by what we would try first as an attacker.
 3. **Setup (DKG) with an active relay.** The relay sees all setup traffic (sealed). A substituted member key is caught
    only if members compare the codes honestly; the auto-confirm in Play alone skips that by design.
 4. **Relayer budget exhaustion.** Many visitors, or one with many IP addresses, can spend its test XLM within the limits.
-   With the front end on Vercel, calling the backend's own address directly lets one visitor pick its address and skip
-   the per-visitor limits; only the daily budgets hold.
+   Calling the backend's own address directly, to pick the address it sees, is refused without the site's secret header
+   (`PROXY_SECRET`, added by the Vercel routes). Anyone who learns that secret, or a backend run without it, reopens it.
 5. **The history copy's completeness.** Devices verify roots and spent status, but a copy that withholds the newest
    events delays a wallet from seeing money it received.

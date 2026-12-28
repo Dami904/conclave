@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 import { checkDataDir, dropTo, handOver, start } from "../scripts/docker-start.mjs";
 
 type Kind = "dir" | "file" | "link";
-type Entry = { kind: Kind; uid: number; gid: number };
+type Entry = { kind: Kind; uid: number; gid: number; nlink?: number };
 
 /** A fake file system with only the calls handOver may make: no chownSync, so following a link fails. */
-function fakeFs(tree: Record<string, Kind | Entry>, opts: { failOn?: string } = {}) {
+function fakeFs(tree: Record<string, Kind | Entry>, opts: { failOn?: string | RegExp } = {}) {
 	const t: Record<string, Entry> = {};
 	for (const [p, v] of Object.entries(tree)) t[p] = typeof v === "string" ? { kind: v, uid: 0, gid: 0 } : v;
 	const chowned: string[] = [];
@@ -25,14 +25,14 @@ function fakeFs(tree: Record<string, Kind | Entry>, opts: { failOn?: string } = 
 				}
 			},
 			lchownSync: (p: string, uid: number, gid: number) => {
-				if (p === opts.failOn) throw err("EPERM", p);
+				if (typeof opts.failOn === "string" ? p === opts.failOn : opts.failOn?.test(p)) throw err("EPERM", p);
 				chowned.push(p);
 				Object.assign(t[p] ?? {}, { uid, gid });
 			},
 			lstatSync: (p: string) => {
 				const e = t[p];
 				if (!e) throw err("ENOENT", p);
-				return { uid: e.uid, gid: e.gid, isDirectory: () => e.kind === "dir", isSymbolicLink: () => e.kind === "link" };
+				return { uid: e.uid, gid: e.gid, nlink: e.nlink ?? (e.kind === "dir" ? 2 : 1), isDirectory: () => e.kind === "dir", isSymbolicLink: () => e.kind === "link" };
 			},
 			// Lists children whatever the entry is, so a walk into a link would show up.
 			readdirSync: (p: string) =>
@@ -86,6 +86,22 @@ describe("handing the data directory over", () => {
 		handOver("/data", 1000, 1000, fs);
 		expect(made).toEqual(["/data"]);
 		expect(chowned).toEqual(["/data"]);
+	});
+
+	it("leaves a hard-linked file alone, since its other name may be outside the volume", () => {
+		const { fs, chowned } = fakeFs({ "/data": "dir", "/data/twin": { kind: "file", uid: 0, gid: 0, nlink: 2 }, "/data/ok": "file" });
+		const r = handOver("/data", 1000, 1000, fs);
+		expect(chowned.sort()).toEqual(["/data", "/data/ok"]);
+		expect(r.failed).toEqual(["/data/twin: hard-linked, left as is"]);
+	});
+
+	it("keeps only the first 20 failures but counts them all", () => {
+		const tree: Record<string, Kind> = { "/data": "dir" };
+		for (let i = 0; i < 50; i++) tree[`/data/f${i}`] = "file";
+		const { fs } = fakeFs(tree, { failOn: /\/data\/f/ });
+		const r = handOver("/data", 1000, 1000, fs);
+		expect(r.failed.length).toBe(20);
+		expect(r.failedCount).toBe(50);
 	});
 
 	it("keeps backslashes in names", () => {

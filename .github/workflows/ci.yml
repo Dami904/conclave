@@ -98,8 +98,21 @@ jobs:
         with: { name: circuit-build, path: build/ }
       - run: pnpm build
       - run: pnpm build:server
+      # The container image Railway runs: a bad COPY or .dockerignore line fails here, not on deploy.
+      - run: docker build -t conclave-ci .
+      # It starts as root only to vet DATA_DIR and hand it to node: a DATA_DIR of / must be refused...
+      - name: docker start refuses a bad DATA_DIR
+        run: |
+          set +e; out=$(docker run --rm -e DATA_DIR=/ conclave-ci 2>&1); code=$?; set -e
+          echo "$out"; test "$code" = 1 && echo "$out" | grep -q "refusing DATA_DIR=/"
+      # ...and a normal start hands /data over and drops to node before loading the server. CI's dev
+      # proving key does not match the deployed one, so the server then stops at its own key check.
+      - name: docker start hands /data over before the server loads
+        run: |
+          set +e; out=$(timeout 120 docker run --rm conclave-ci 2>&1); set -e
+          echo "$out"; echo "$out" | grep -q "docker-start: /data handed to 1000:1000"
       # The Vercel build (scripts/vercel-output.mjs): routes written, circuit files left to the backend.
-      - run: VERCEL=1 CONCLAVE_BACKEND_URL=https://backend.example.app pnpm build
+      - run: VERCEL=1 CONCLAVE_BACKEND_URL=https://backend.example.app PROXY_SECRET=ci-placeholder-not-a-real-secret-0000 pnpm build
       - run: test -f .vercel/output/config.json && test ! -e .vercel/output/static/artifacts
 
   e2e:

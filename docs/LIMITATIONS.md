@@ -234,9 +234,9 @@ What Conclave does not do yet, said plainly.
 - **Rate limits live in memory** (12 spends per visitor per hour, 400 per day overall, 500 test XLM, or 500 test
   USDC, of deposits a day per pool) and reset when the server restarts. Visitors are told apart by IP address (behind `TRUST_PROXY` proxies, the
   address the proxy saw), which a determined visitor can still change. With the front end on Vercel, the backend's own
-  address stays reachable: calling it directly, past Vercel, lets a visitor pick the address the server sees, so the
-  per-visitor limits can be bypassed and only the daily budgets hold. (A fix would be a shared secret header added by
-  the Vercel routes; not done.)
+  address refuses callers that do not carry the site's secret header (`PROXY_SECRET`), so it cannot be used to pick the
+  address the server sees. If `PROXY_SECRET` is left unset on the backend, that bypass is open again and only the
+  daily budgets hold.
 - **The relay's own limits have not been load-tested.** It caps document sizes and refuses writes to slots already
   taken, but a visitor could still create many wallets, chat rooms or direct chats and fill the disk.
 - **The relayer pays every fee** (9 to ~160 test XLM a transaction) and funds faucet deposits from its own test XLM.
