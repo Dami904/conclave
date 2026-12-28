@@ -11,6 +11,7 @@ Enough members must approve every payment, and outsiders never learn the balance
 [![CI](https://github.com/Dami904/conclave/actions/workflows/ci.yml/badge.svg)](https://github.com/Dami904/conclave/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/tests-passing-22C55E?style=flat)](#tested-not-claimed)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Live](https://img.shields.io/badge/live-conclave--wallet.vercel.app-22C55E?style=flat)](https://conclave-wallet.vercel.app)
 [![Stellar testnet](https://img.shields.io/badge/Stellar%20testnet-pool%20live-5b3df5?style=flat)](https://stellar.expert/explorer/testnet/contract/CDS6IEXQY3UTTNAM4NWKXBIU3XW5PKRUPBRQST5RZDGZWHOPVHOP3DYU)
 [![Groth16 + FROST](https://img.shields.io/badge/Groth16-FROST%20inside%20the%20proof-16123a?style=flat)](#the-lines-that-hold-the-line)
 
@@ -40,9 +41,9 @@ signers, no amounts, no recipient. It is built on Nethermind's Stellar Private P
 
 ## Judge it quickly
 
-**Live site: not yet.** The front end is set up on Vercel (`conclave-wallet.vercel.app`) and goes live when its
-backend (relay, relayer, pool history) is deployed. Until then everything below runs locally, against the contracts
-on testnet. Use **Try it alone** on the home page: it seats three members in one browser, so you can run the whole
+**Live site: [conclave-wallet.vercel.app](https://conclave-wallet.vercel.app)** (Stellar testnet). The page is
+served by Vercel, and its backend (relay, relayer, pool history, proving key) runs on Railway behind the same address.
+Use **Try it alone** on the home page: it seats three members in one browser, so you can run the whole
 flow (setup, propose, two approvals, proof, payment) on your own. The wallet's four-step guide ticks a step only once
 its transaction has really been sent, and links it on stellar.expert.
 

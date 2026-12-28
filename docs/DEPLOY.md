@@ -33,7 +33,7 @@ DATA_DIR=/data PORT=8080 node dist-server/main.js        # or: docker build -t c
 |---|---|
 | `PORT` | default 8080 |
 | `DATA_DIR` | relay documents and the pool history copy; **must persist** across restarts and deploys (a volume) . The image starts as root only to give this directory to the unprivileged `node` user (`scripts/docker-start.mjs`), since hosts such as Railway mount volumes owned by root, then runs the server as `node` |
-| `RELAYER_SECRET` | secret key of the relayer account (testnet), set as a secret in the host's settings, never in a file. Without it the app is read-only: wallets open, nothing can be sent |
+| `RELAYER_SECRET` | secret key of the relayer account (testnet), set as a secret in the host's settings, never in a file. Without it the app is read-only: wallets open, nothing can be sent. On Railway, set it on the service itself; a project Shared Variable is not seen until the service references it as `${{shared.RELAYER_SECRET}}`. `/health` shows `"relayer": true` once it is read |
 | `TRUST_PROXY=N` | the number of proxies in front of the server (usually 1 on a host). The visitor address is the Nth `X-Forwarded-For` entry from the right; entries further left are whatever the client sent. Unset: the socket address |
 
 The relayer account pays every transaction's fee (~130–160 test XLM each on testnet) and receives deposits before
