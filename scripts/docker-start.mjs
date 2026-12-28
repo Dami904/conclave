@@ -2,34 +2,104 @@
 // must not run as root (it holds the relayer's key). So the container starts as root only long enough
 // to give DATA_DIR to the unprivileged node user, drops to that user for good, then starts the server.
 // Started as any other user (docker run --user, a host that runs as non-root), it just starts.
-import { chownSync, lstatSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+//
+// The server can write to DATA_DIR, so a compromised server could plant links there for the next
+// root start. Every entry is therefore re-owned with lchown (the link itself, never its target),
+// a link is never walked into, and DATA_DIR itself must be a plain directory.
+import * as nodeFs from "node:fs";
+import { dirname, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Gives `dir` and everything under it to uid:gid. Links are re-owned, never followed. */
-export function handOver(dir, uid, gid, fs = { chownSync, lstatSync, readdirSync }) {
-	fs.chownSync(dir, uid, gid);
-	const st = fs.lstatSync(dir);
-	if (st.isSymbolicLink() || !st.isDirectory()) return;
-	for (const name of fs.readdirSync(dir)) handOver(join(dir, name).replaceAll("\\", "/"), uid, gid, fs);
+// The node user of the official node images; the Dockerfile fails the build if that changes.
+const NODE_UID = 1000;
+const NODE_GID = 1000;
+
+/** The data directory to hand over: absolute, not the root, and not holding this script. */
+export function checkDataDir(dir, scriptDir) {
+	const norm = posix.isAbsolute(dir) ? posix.normalize(dir).replace(/\/+$/, "") || "/" : null;
+	if (norm === null || norm === "/" || scriptDir === norm || scriptDir.startsWith(`${norm}/`))
+		throw new Error(`refusing DATA_DIR=${dir}: it must be an absolute directory that does not hold the app`);
+	return norm;
 }
 
-/** Drops every group, then the group, then the user; stops if still root afterwards. */
+/**
+ * Gives `dir` and everything under it to uid:gid, changing only entries that are not already theirs.
+ * An entry that cannot be re-owned is recorded and skipped; only a problem with `dir` itself throws.
+ */
+export function handOver(dir, uid, gid, fs = nodeFs) {
+	fs.mkdirSync(dir, { recursive: true });
+	const top = fs.lstatSync(dir);
+	if (top.isSymbolicLink() || !top.isDirectory()) throw new Error(`${dir} is not a plain directory`);
+	const result = { seen: 0, changed: 0, failed: [] };
+	const fix = (p, st) => {
+		if (st.uid === uid && st.gid === gid) return;
+		fs.lchownSync(p, uid, gid);
+		result.changed++;
+	};
+	fix(dir, top);
+	const stack = [dir];
+	while (stack.length > 0) {
+		const d = stack.pop();
+		let entries;
+		try {
+			entries = fs.readdirSync(d, { withFileTypes: true });
+		} catch (e) {
+			result.failed.push(`${d}: ${e.code ?? e.message}`);
+			continue;
+		}
+		for (const { name } of entries) {
+			const p = posix.join(d, name);
+			result.seen++;
+			try {
+				const st = fs.lstatSync(p);
+				fix(p, st);
+				if (!st.isSymbolicLink() && st.isDirectory()) stack.push(p);
+			} catch (e) {
+				result.failed.push(`${p}: ${e.code ?? e.message}`);
+			}
+		}
+	}
+	return result;
+}
+
+/** Drops every group, then the group, then the user; stops if any id or group is still root. */
 export function dropTo(uid, gid, proc = process) {
 	proc.setgroups([]);
 	proc.setgid(gid);
 	proc.setuid(uid);
-	if (proc.getuid() === 0) throw new Error("still root after dropping privileges: not starting the server");
+	const ids = [proc.getuid(), proc.geteuid(), proc.getgid(), proc.getegid(), ...proc.getgroups()];
+	if (ids.includes(0)) throw new Error("still root after dropping privileges: not starting the server");
 }
 
-// The node user of the official node images.
-const NODE_UID = 1000;
-const NODE_GID = 1000;
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-	if (process.getuid?.() === 0) {
-		handOver(process.env.DATA_DIR ?? "/data", NODE_UID, NODE_GID);
-		dropTo(NODE_UID, NODE_GID);
+/** Hands DATA_DIR over and drops root when started as root, then loads the server. */
+export async function start({ env, proc, fs, scriptDir, log, importServer }) {
+	if (proc.getuid?.() === 0) {
+		const dir = checkDataDir(env.DATA_DIR ?? "/data", scriptDir);
+		const began = Date.now();
+		const r = handOver(dir, NODE_UID, NODE_GID, fs);
+		for (const f of r.failed.slice(0, 20)) log(`docker-start: could not hand over ${f}`);
+		if (r.failed.length > 20) log(`docker-start: ... and ${r.failed.length - 20} more`);
+		log(
+			`docker-start: ${dir} handed to ${NODE_UID}:${NODE_GID} (${r.seen} entries, ${r.changed} changed, ${r.failed.length} failed, ${Date.now() - began} ms)`,
+		);
+		dropTo(NODE_UID, NODE_GID, proc);
 	}
-	await import(new URL("./dist-server/main.js", import.meta.url).href);
+	await importServer();
+}
+
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] && nodeFs.realpathSync(process.argv[1]) === nodeFs.realpathSync(self)) {
+	try {
+		await start({
+			env: process.env,
+			proc: process,
+			fs: nodeFs,
+			scriptDir: dirname(self).replaceAll("\\", "/"),
+			log: (line) => console.error(line),
+			importServer: () => import(new URL("./dist-server/main.js", import.meta.url).href),
+		});
+	} catch (e) {
+		console.error(`docker-start: stopped: ${e?.stack ?? e}`);
+		process.exit(1);
+	}
 }
