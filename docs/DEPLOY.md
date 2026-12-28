@@ -34,7 +34,8 @@ DATA_DIR=/data PORT=8080 node dist-server/main.js        # or: docker build -t c
 | `PORT` | default 8080 |
 | `DATA_DIR` | relay documents and the pool history copy; **must persist** across restarts and deploys (a volume). The image starts as root only to give this directory to the unprivileged `node` user (`scripts/docker-start.mjs`), since hosts such as Railway mount volumes owned by root, then runs the server as `node` |
 | `RELAYER_SECRET` | secret key of the relayer account (testnet), set as a secret in the host's settings, never in a file. Without it the app is read-only: wallets open, nothing can be sent. On Railway, set it on the service itself; a project Shared Variable is not seen until the service references it as `${{shared.RELAYER_SECRET}}`. `/health` shows `"relayer": true` once it is read |
-| `PROXY_SECRET` | behind Vercel: the same value as on Vercel. Only requests carrying it (and the container's own health check) are served. Unset: callers on any address are served |
+| `PROXY_SECRET` | behind Vercel: the same value as on Vercel. Only requests carrying it, and the container's own loopback health check, are served; the rest get 403, logged at most once a minute. A host's own HTTP health check (such as Railway's health check path) comes from outside and is refused too: leave it off. The server will not start with a malformed value (a stray space or newline). Unset: callers on any address are served |
+| `PROXY_SECRET_PREVIOUS` | only while changing the secret: the old value, still accepted (see below) |
 | `TRUST_PROXY=N` | the number of proxies in front of the server (usually 1 on a host). The visitor address is the Nth `X-Forwarded-For` entry from the right; entries further left are whatever the client sent. Unset: the socket address |
 
 The relayer account pays every transaction's fee (~130–160 test XLM each on testnet) and receives deposits before
@@ -52,11 +53,21 @@ to the backend. The browser only talks to the Vercel address, so the CSP's `conn
 |---|---|
 | `CONCLAVE_BACKEND_URL` | the backend's bare https origin, such as `https://conclave.up.railway.app`; the build stops without it |
 | `ENABLE_EXPERIMENTAL_COREPACK` | `1`, so Vercel uses the pnpm version in `package.json` |
-| `PROXY_SECRET` | a random value of 32+ letters or digits (`openssl rand -hex 32`), **the same on the backend**. The build writes it into the routing config, which is never served; Vercel adds it as `x-conclave-proxy` to every request it forwards, and the backend refuses any other caller with 403 (its own loopback health check aside), so its own address cannot be used to dodge the per-visitor limits. The build stops without it |
+| `PROXY_SECRET` | a random value of 32+ letters, digits, `-` or `_` (`openssl rand -hex 32`), **the same on the backend**. The build writes it into the routing config, which is never served; Vercel adds it as `x-conclave-proxy` to every request it forwards, and the backend refuses any other caller with 403 (its own loopback health check aside), so its own address cannot be used to dodge the per-visitor limits. The build stops without it |
 
 Build and install commands come from `vercel.json`. Behind Vercel the backend sees two proxies (Vercel, then its own
 host), so set `TRUST_PROXY=2` on the backend. The fingerprint is the same as a full build's: it covers the app's own
 files, and `scripts/check-site.mjs` checks the circuit files, which come from the backend, one by one.
+
+After a deploy, `pnpm check:proxy <site> <backend>` checks that the site's backend paths answer and the backend's own
+address refuses direct callers.
+
+**The secret.** It is written into the Vercel build's routing config (Vercel does not expand `$VARIABLES` in header
+rules), which is never served but can be read by anyone with access to the Vercel project; treat that access as access
+to the secret. The backend trusts loopback callers, so do not put a proxy on the backend's own host. To change the
+secret without an outage: on the backend set the new value as `PROXY_SECRET` and the old one as
+`PROXY_SECRET_PREVIOUS`; then set the new value on Vercel and redeploy the site; run `pnpm check:proxy`; then remove
+`PROXY_SECRET_PREVIOUS`.
 
 ## Check
 

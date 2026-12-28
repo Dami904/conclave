@@ -28,6 +28,7 @@
     "contracts:lint": "node scripts/contracts-test.mjs clippy --all-targets -- -D warnings",
     "lint": "biome lint --error-on-warnings .",
     "guardrails": "node scripts/guardrails.mjs",
+    "check:proxy": "node scripts/check-proxy.mjs",
     "live:keep-alive": "bash scripts/keep-alive.sh",
     "live:tx-cost": "node scripts/tx-cost.mjs"
   },

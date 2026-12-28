@@ -47,17 +47,21 @@ const STROOPS = 10_000_000n;
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
 /**
- * Whether a request may be served. With a secret set (PROXY_SECRET), only requests carrying it in
- * x-conclave-proxy (Vercel adds it to every request it forwards) and the container's own loopback
- * health check get through, so the backend's own address cannot be used to dodge the per-visitor
- * rate limit. Compared in constant time. With no secret set (local runs), everything gets through.
+ * Whether a request may be served. With secrets set (PROXY_SECRET, and PROXY_SECRET_PREVIOUS while it
+ * changes), only requests carrying one in x-conclave-proxy (Vercel adds it to every request it
+ * forwards) and the container's own loopback health check get through, so the backend's own address
+ * cannot be used to dodge the per-visitor rate limit. Compared in constant time. No secrets (local
+ * runs): everything gets through. Loopback is trusted, so no proxy may run on the same host.
  */
-export function fromSite(header: string | undefined, remote: string | undefined, secret: string | undefined): boolean {
-	if (!secret) return true;
+export function fromSite(header: string | undefined, remote: string | undefined, secrets: readonly string[]): boolean {
+	if (secrets.length === 0) return true;
 	if (remote && LOOPBACK.has(remote)) return true;
 	if (!header) return false;
 	const digest = (v: string) => createHash("sha256").update(v).digest();
-	return timingSafeEqual(digest(header), digest(secret));
+	const got = digest(header);
+	let ok = false;
+	for (const s of secrets) ok = timingSafeEqual(got, digest(s)) || ok;
+	return ok;
 }
 
 /**

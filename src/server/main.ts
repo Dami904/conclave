@@ -8,7 +8,8 @@
 //   RELAYER_CLI_IDENTITY  local runs only, instead of RELAYER_SECRET: sign with this Stellar CLI identity
 //                   (the key stays in the CLI's store)
 //   PROXY_SECRET    with the same value set on Vercel: only requests Vercel forwards (it adds the
-//                   secret as x-conclave-proxy) and the container's own health check are served
+//                   secret as x-conclave-proxy) and the container's own health check are served.
+//                   PROXY_SECRET_PREVIOUS is accepted too while the secret is being changed
 //   TRUST_PROXY=N   N trusted proxies in front (usually 1 on a host): the visitor address is the Nth
 //                   X-Forwarded-For entry from the right. Unset: the socket address.
 import { createServer } from "node:http";
@@ -21,9 +22,9 @@ import { HistoryMirror } from "../relayer/historyMirror";
 import { sdkGateway } from "../relayer/sdkGateway";
 import { cliSigner } from "../relayer/cliSigner";
 import { execFileSync } from "node:child_process";
-import { MAX_REQUEST_BYTES, checkBuildRecord, createApp, fromSite, visitorOf } from "./app";
+import { checkBuildRecord, createApp } from "./app";
+import { createNodeHandler, proxySecrets } from "./nodeHandler";
 import { checkArtifactFiles } from "./artifacts";
-import { readCapped } from "./readBody";
 import { LOW_RELAYER_XLM, readLifetimes, readXlm } from "./lifetime";
 import { type PoolInfo, poolFor, poolsOf } from "../core/assets";
 
@@ -118,39 +119,11 @@ const handle = createApp({
 });
 
 // Set on the backend and on Vercel alike: the backend then answers only requests forwarded by the site.
-const proxySecret = env.PROXY_SECRET || undefined;
-if (proxySecret) consoleLogger.info("only requests through the site are served (PROXY_SECRET set)");
+const secrets = proxySecrets(env);
+if (secrets.length > 0) consoleLogger.info("only requests through the site are served", { secrets: secrets.length });
 else consoleLogger.info("no PROXY_SECRET: the backend answers callers on any address");
-const header = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-const server = createServer(async (req, res) => {
-	try {
-		// Cap the body before and while reading it: one huge upload must not exhaust memory.
-		const body = await readCapped(req, req.headers["content-length"], MAX_REQUEST_BYTES);
-		if (!body) {
-			res.writeHead(413, { connection: "close" }).end();
-			req.destroy();
-			return;
-		}
-		if (!fromSite(header(req.headers["x-conclave-proxy"]), req.socket.remoteAddress, proxySecret)) {
-			res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("Use the site's own address.\n");
-			return;
-		}
-		const headers = new Headers();
-		for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
-		const forwarded = req.headers["x-forwarded-for"];
-		const visitor = visitorOf(Array.isArray(forwarded) ? forwarded.join(",") : forwarded, req.socket.remoteAddress, Number(env.TRUST_PROXY ?? 0));
-		const hasBody = req.method !== "GET" && req.method !== "HEAD";
-		const response = await handle(new Request(`http://local${req.url}`, { method: req.method, headers, body: hasBody ? new Uint8Array(body) : undefined }), visitor);
-		res.statusCode = response.status;
-		for (const [k, v] of response.headers) res.setHeader(k, v);
-		res.end(req.method === "HEAD" ? undefined : Buffer.from(await response.arrayBuffer()));
-	} catch (error) {
-		consoleLogger.error("request failed", { url: req.url, error: (error as Error).message });
-		res.statusCode = 500;
-		res.end();
-	}
-});
+const server = createServer(createNodeHandler({ handle, log: consoleLogger, secrets, trustProxy: Number(env.TRUST_PROXY ?? 0) }));
 
 mirror.start();
 for (const m of extraMirrors.values()) m.start();
