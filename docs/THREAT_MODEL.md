@@ -90,7 +90,7 @@ the real testnet pool by `pnpm live:attacks` (results in `deployments/testnet-ru
 | 7 | More money out than in | Amounts balance inside the circuit; the pool checks the public amount | 6 |
 | 8 | Two tabs sign at once | One-tab lock; a refused commitment drops its nonces | — |
 | 9 | A broken signature piece | Each share is verified; the sender is named, nothing is sent | — |
-| 10 | A swapped member code during setup | Members compare codes; "none of these" stops setup | — |
+| 10 | A swapped member code during setup | Members compare codes; "none of these" stops setup on that device, and its signed stop note stops every other member's too | — |
 | 11 | A member pre-writes other members' relay slots | Slot names carry a tag only the owner can compute; a false "sent" is checked against the pool | `test/attacks.test.ts` 11 |
 
 An approval also expires (pool error 26 after its last ledger).

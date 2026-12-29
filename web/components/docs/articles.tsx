@@ -52,7 +52,7 @@ export const ARTICLES: Record<string, Record<string, ReactNode>> = {
 			<p>
 				Open the invite link in your browser and choose the name the team will see. Every device then shows a short code for each member; read
 				them out to each other on a call or in person. When every code matches, the devices make the wallet's key together and the wallet opens.
-				If a code does not match, setup stops: someone else may have the link (<Doc to="members">why codes matter</Doc>).
+				If a code does not match, setup stops for the whole team: someone else may have the link (<Doc to="members">why codes matter</Doc>).
 			</p>
 		),
 		need: (

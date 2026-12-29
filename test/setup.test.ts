@@ -95,6 +95,35 @@ describe("wallet setup", () => {
 		expect(alice.state.round1).toBeUndefined();
 	});
 
+	it("a wrong code stops setup for the whole team, and says who saw it", async () => {
+		const w = newWallet();
+		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 3 }));
+		const bob = device(w, startJoiner(w.walletId, "Bob"));
+		const cara = device(w, startJoiner(w.walletId, "Cara"));
+		await settle([alice, bob, cara]);
+		expect((await bob.confirm(1, null)).step).toBe("stopped"); // Bob hears a code that is not on his screen
+		const [a, , c] = await settle([alice, bob, cara]);
+		for (const st of [a, c]) {
+			expect(st?.step).toBe("stopped");
+			if (st?.step === "stopped") expect(st.reason).toMatch(/Bob saw a code that did not match/);
+		}
+		expect(alice.state.sharesSent).toBeUndefined();
+		expect(cara.state.sharesSent).toBeUndefined();
+	});
+
+	it("a stop note from someone who holds no seat is ignored", async () => {
+		const w = newWallet();
+		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));
+		const bob = device(w, startJoiner(w.walletId, "Bob"));
+		await settle([alice, bob]);
+		// Seat 2's slot written by seat 1 is not seat 2 speaking.
+		await alice.write("stop/2", { reason: "code" });
+		const [a, b] = await settle([alice, bob]);
+		expect(a?.step).toBe("check-codes");
+		expect(b?.step).toBe("check-codes"); // Bob does not take Alice's note as his own seat's
+
+	});
+
 	it("a picked decoy also stops setup", async () => {
 		const w = newWallet();
 		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));

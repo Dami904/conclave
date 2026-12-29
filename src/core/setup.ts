@@ -62,6 +62,8 @@ export interface SetupState {
 	choices: Record<number, string[]>;
 	confirmed: number[];
 	stopped?: string;
+	/** A code did not match here: tell the team once with a `stop/<seat>` note, so they stop too. */
+	tellStop?: boolean;
 	round1?: SerializedDKGRound1;
 	sharesSent?: boolean;
 	viewKey?: string;
@@ -152,7 +154,7 @@ export function confirmCode(state: SetupState, docs: Doc[], seat: number, picked
 	if (picked !== null && picked === seatCode(state.walletId, seat, claim)) {
 		return { ...state, confirmed: [...new Set([...state.confirmed, seat])] };
 	}
-	return { ...state, stopped: `The code for ${claim.name} (seat ${seat}) did not match. Someone else may have your invite link. Make a new wallet and share the new link privately.` };
+	return { ...state, tellStop: true, stopped: `The code for ${claim.name} (seat ${seat}) did not match. Someone else may have your invite link. Make a new wallet and share the new link privately.` };
 }
 
 // ---- reading documents ------------------------------------------------------
@@ -194,7 +196,11 @@ export function advance(state: SetupState, docs: Doc[]): { state: SetupState; wr
 	let s = { ...state };
 	const writes: Write[] = [];
 	const done = (status: SetupStatus) => ({ state: s, writes, status });
-	if (s.stopped) return done({ step: "stopped", reason: s.stopped });
+	if (s.stopped) {
+		if (s.tellStop && s.seat !== undefined) writes.push({ path: `stop/${s.seat}`, body: { reason: "code" } });
+		s.tellStop = undefined;
+		return done({ step: "stopped", reason: s.stopped });
+	}
 
 	try {
 		const myClaim: SeatClaim = { name: s.myName, sign: bytesToHex(mySignPublic(s)), box: s.boxPublic };
@@ -225,6 +231,15 @@ export function advance(state: SetupState, docs: Doc[]): { state: SetupState; wr
 			}
 		}
 		const me = s.seat!;
+		// A seated teammate saw a code that did not match: nobody goes on (their share will never come).
+		for (const d of docs) {
+			const m = /^stop\/(\d+)$/.exec(d.path);
+			const who = m && d.by === Number(m[1]) && d.by !== me ? claimOf(docs, d.by) : undefined;
+			if (who) {
+				s.stopped = `${who.name} saw a code that did not match on their screen, so setup stopped for everyone. Someone else may have your invite link. Make a new wallet and share the new link privately.`;
+				return done({ step: "stopped", reason: s.stopped });
+			}
+		}
 
 		// 2. Everyone joins.
 		const params = paramsOf(docs);
