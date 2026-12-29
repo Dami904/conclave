@@ -201,6 +201,24 @@ describe("batch payments", () => {
 		expect([approved("111111111111"), approved("222222222222"), approved("333333333333")]).toEqual([false, true, false]);
 	});
 
+	it("an approved batch held up by another open payment says so, on every member's device", async () => {
+		const { runners, carry } = await setupTeams();
+		await carry(1, { kind: "deposit", amount: 5n * XLM }, [1, 2]);
+		const g = Keypair.random().publicKey();
+		await runners[1]!.propose({ kind: "withdraw", amount: XLM, to: g }); // open, nobody else approves
+		const bid = await runners[0]!.planBatch([
+			{ kind: "withdraw", to: g, amount: XLM.toString() },
+			{ kind: "withdraw", to: g, amount: XLM.toString() },
+		]);
+		await runners[1]!.approveBatch(bid);
+		await run(runners, 2);
+		for (const r of runners) {
+			const b = (await r.tick()).batches.find((x) => x.id === bid)!;
+			expect(b.stepsSent).toBe(0);
+			expect(b.note).toMatch(/another payment is open: step 1 starts once it is sent, called off or expires/i);
+		}
+	});
+
 	it("once the planner starts a step, no other payment can be proposed beside it", async () => {
 		const { runners, carry } = await setupTeams();
 		await carry(1, { kind: "deposit", amount: 5n * XLM }, [1, 2]);
