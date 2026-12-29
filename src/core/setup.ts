@@ -149,6 +149,9 @@ function shuffle<T>(a: T[]): T[] {
  * A wrong pick stops setup on this device: someone else may hold the link.
  */
 export function confirmCode(state: SetupState, docs: Doc[], seat: number, picked: string | null): SetupState {
+	// A tap can queue behind the step that answered it: once a seat is confirmed, setup has stopped, or the
+	// key is made, a later tap changes nothing (a stray second tap must not stop the whole team).
+	if (state.stopped || state.key || state.confirmed.includes(seat)) return state;
 	const claim = claimOf(docs, seat);
 	if (!claim) throw new Error(`seat ${seat} has not joined`);
 	if (picked !== null && picked === seatCode(state.walletId, seat, claim)) {

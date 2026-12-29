@@ -177,6 +177,42 @@ describe("wallet setup", () => {
 		expect((await alice.confirm(2, decoy)).step).toBe("stopped");
 	});
 
+	it("a second, stray tap on a seat already answered does not stop setup", async () => {
+		const w = newWallet();
+		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));
+		const bob = device(w, startJoiner(w.walletId, "Bob"));
+		const [a, b] = await settle([alice, bob]);
+		if (a?.step !== "check-codes" || b?.step !== "check-codes") throw new Error("not at the code check");
+		await alice.confirm(2, b.myCode);
+		// a quick second tap on the same seat, queued behind the first: "None of these", then a decoy
+		expect((await alice.confirm(2, null)).step).not.toBe("stopped");
+		const decoy = a.pending[0]!.choices.find((c) => c !== b.myCode)!;
+		expect((await alice.confirm(2, decoy)).step).not.toBe("stopped");
+		expect(alice.state.tellStop).toBeFalsy();
+	});
+
+	it("a tap after setup stopped, or after the key is made, changes nothing", async () => {
+		const w = newWallet();
+		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));
+		const bob = device(w, startJoiner(w.walletId, "Bob"));
+		const [a, b] = await settle([alice, bob]);
+		if (a?.step !== "check-codes" || b?.step !== "check-codes") throw new Error("not at the code check");
+		await bob.confirm(1, null);
+		const why = bob.state.stopped;
+		await bob.confirm(1, a.myCode); // a late right answer does not un-stop it
+		expect(bob.state.stopped).toBe(why);
+		expect(bob.state.confirmed).not.toContain(1);
+
+		const w2 = newWallet();
+		const cy = device(w2, startCreator(w2.walletId, "Cy", { name: "Studio", threshold: 2, total: 2 }));
+		const dan = device(w2, startJoiner(w2.walletId, "Dan"));
+		await checkCodes([cy, dan], await settle([cy, dan]));
+		await settle([cy, dan]);
+		expect(cy.state.key).toBeTruthy();
+		expect((await cy.confirm(2, null)).step).toBe("ready"); // a tap queued behind the last step
+		expect(cy.state.stopped).toBeFalsy();
+	});
+
 	it("a stranger with the link cannot join a full wallet", async () => {
 		const w = newWallet();
 		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));

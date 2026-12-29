@@ -33,7 +33,31 @@ export class RelayClient {
 		private readonly baseUrl: string,
 		private readonly keys: WalletKeys,
 		private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
+		/** A call (headers and body) with no answer by then fails, so a hung relay cannot freeze setup. */
+		private readonly timeoutMs = 30_000,
 	) {}
+
+	/**
+	 * One relay call, with its body read inside the time limit: a relay that sends headers and then
+	 * stalls must time out too. A timed-out write is UNKNOWN (it may have landed): the next read shows it.
+	 */
+	private async call<T>(url: string, init: RequestInit, read: (res: Response) => Promise<T>, write = false): Promise<T> {
+		const stop = new AbortController();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const s = Math.max(1, Math.round(this.timeoutMs / 1000));
+		const late = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => {
+				// the plain reason first, so it wins the race over the aborted fetch's own error
+				reject(new Error(write ? `the relay did not answer in ${s} s; the write may or may not have been saved; the next read will show it.` : `the relay did not answer in ${s} s; check the connection and try again`));
+				stop.abort();
+			}, this.timeoutMs);
+		});
+		try {
+			return await Promise.race([this.fetchFn(url, { ...init, signal: stop.signal }).then(read), late]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
 
 	private url(rest: string) {
 		return `${this.baseUrl.replace(/\/$/, "")}/v1/w/${this.keys.walletId}${rest}`;
@@ -41,26 +65,29 @@ export class RelayClient {
 
 	/** Writes once. "same" means an identical earlier write (a safe retry); "taken" means another writer got the slot. */
 	async put(path: string, sealed: Uint8Array): Promise<PutResult> {
-		const res = await this.fetchFn(this.url(`/d/${path}`), {
-			method: "PUT",
-			headers: { "x-conclave-access": this.keys.access },
-			body: sealed as Uint8Array<ArrayBuffer>,
-		});
-		if (res.status === 201) return "created";
-		if (res.status === 200) return "same";
-		if (res.status === 409) return "taken";
-		throw new Error(`relay refused ${path}: ${res.status} ${await res.text()}`);
+		return this.call(
+			this.url(`/d/${path}`),
+			{ method: "PUT", headers: { "x-conclave-access": this.keys.access }, body: sealed as Uint8Array<ArrayBuffer> },
+			async (res): Promise<PutResult> => {
+				if (res.status === 201) return "created";
+				if (res.status === 200) return "same";
+				if (res.status === 409) return "taken";
+				throw new Error(`relay refused ${path}: ${res.status} ${await res.text()}`);
+			},
+			true,
+		);
 	}
 
 	async list(after: number): Promise<{ docs: RawDoc[]; next: number }> {
-		const res = await this.fetchFn(this.url(`?after=${after}`), { headers: { "x-conclave-access": this.keys.access } });
-		if (res.status === 404) return { docs: [], next: after }; // nothing written yet
-		if (!res.ok) throw new Error(`relay list failed: ${res.status}`);
-		const body = (await res.json()) as { docs: { seq: number; path: string; body: string }[]; next: number };
-		return {
-			docs: body.docs.map((d) => ({ seq: d.seq, path: d.path, body: Uint8Array.from(atob(d.body), (c) => c.charCodeAt(0)) })),
-			next: body.next,
-		};
+		return this.call(this.url(`?after=${after}`), { headers: { "x-conclave-access": this.keys.access } }, async (res) => {
+			if (res.status === 404) return { docs: [], next: after }; // nothing written yet
+			if (!res.ok) throw new Error(`relay list failed: ${res.status}`);
+			const body = (await res.json()) as { docs: { seq: number; path: string; body: string }[]; next: number };
+			return {
+				docs: body.docs.map((d) => ({ seq: d.seq, path: d.path, body: Uint8Array.from(atob(d.body), (c) => c.charCodeAt(0)) })),
+				next: body.next,
+			};
+		});
 	}
 }
 

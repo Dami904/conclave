@@ -1,7 +1,7 @@
 "use client";
 // A wallet on this device: setup until it is ready, then the wallet itself.
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SignerState } from "../../src/core/approval";
 import { formatInvite } from "../../src/core/invite";
 import { RelayClient } from "../../src/core/relayClient";
@@ -12,6 +12,7 @@ import type { WalletPage } from "../lib/route";
 import { load, relayUrl, updateWallet } from "../lib/wallets";
 import { PageHead, Stepper } from "./Pages";
 import { Wallet, type WalletProps } from "./Wallet";
+import { oneAtATime } from "../lib/oneAtATime";
 
 const POLL_MS = 2000;
 
@@ -97,22 +98,26 @@ function Setup({ walletId, session, invite, onReady }: { walletId: string; sessi
 	const [st, setSt] = useState<SetupStatus>();
 	const [error, setError] = useState("");
 	const [copied, setCopied] = useState(false);
-	const busy = useRef(false);
+	const [lane] = useState(oneAtATime);
+	// a member's tap is being handled: the code buttons wait, so a stray second tap cannot queue
+	const [checking, setChecking] = useState(false);
 
-	const tick = async (action?: () => Promise<SetupStatus>) => {
-		if (busy.current) return;
-		busy.current = true;
-		try {
-			const next = await (action ? action() : session.step());
-			setError("");
-			if (next.step === "ready") return onReady();
-			setSt(next);
-		} catch (e) {
-			setError((e as Error).message);
-			console.error("setup step failed", e);
-		} finally {
-			busy.current = false;
-		}
+	// A poll is skipped while a step runs; a member's tap waits its turn and is never dropped.
+	const tick = (action?: () => Promise<SetupStatus>) => {
+		if (action) setChecking(true);
+		return lane.run(async () => {
+			try {
+				const next = await (action ? action() : session.step());
+				setError("");
+				if (next.step === "ready") return onReady();
+				setSt(next);
+			} catch (e) {
+				setError((e as Error).message);
+				console.error("setup step failed", e);
+			} finally {
+				if (action) setChecking(false);
+			}
+		}, !action);
 	};
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: one poll loop per setup session; tick reads the session itself.
@@ -183,15 +188,17 @@ function Setup({ walletId, session, invite, onReady }: { walletId: string; sessi
 							<h2>Which code is {p.name} reading out?</h2>
 							<div className="choices">
 								{p.choices.map((c) => (
-									<button type="button" key={c} className="secondary" data-code={c} onClick={() => tick(() => session.confirm(p.seat, c))}>
+									<button type="button" key={c} className="secondary" data-code={c} disabled={checking} onClick={() => tick(() => session.confirm(p.seat, c))}>
 										{c}
 									</button>
 								))}
-								<button type="button" className="secondary" data-code="none" onClick={() => tick(() => session.confirm(p.seat, null))}>
+								<button type="button" className="secondary" data-code="none" disabled={checking} onClick={() => tick(() => session.confirm(p.seat, null))}>
 									None of these
 								</button>
 							</div>
-							<p className="muted">If none match, someone else may have your link. Setup stops and nothing is shared.</p>
+							<p className="muted" role="status">
+								{checking ? "Checking…" : "If none match, someone else may have your link. Setup stops and nothing is shared."}
+							</p>
 						</div>
 					))}
 				</>
