@@ -216,6 +216,7 @@ describe("batch payments", () => {
 			const b = (await r.tick()).batches.find((x) => x.id === bid)!;
 			expect(b.stepsSent).toBe(0);
 			expect(b.note).toMatch(/another payment is open: step 1 starts once it is sent, called off or expires/i);
+			expect(b.held).toBe(true);
 		}
 	});
 

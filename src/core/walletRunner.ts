@@ -86,6 +86,8 @@ export interface ProposalStatus {
 }
 
 export interface BatchStatus {
+	/** Approved, but waiting for another open payment (one at a time): `note` says so. Not a problem. */
+	held?: boolean;
 	id: string;
 	by: number;
 	items: BatchItem[];
@@ -452,7 +454,10 @@ export class WalletRunner {
 				st.words = checked.words;
 			} catch (e) {
 				st.refused = (e as Error).message;
-				if (typeof p.expiry === "number" && this.ledger > p.expiry) st.expired = true;
+				if (typeof p.expiry === "number" && this.ledger > p.expiry) {
+					st.expired = true;
+					st.words = offWords(p, this.deps.asset); // what it was, though it can no longer be checked or sent
+				}
 			}
 			// Applied on the pool but nobody recorded it yet (for example the sender's tab closed).
 			if (!checked && p.inputs.some((i) => i.index !== null) && st.refused?.includes("already spent")) {
@@ -624,6 +629,7 @@ export class WalletRunner {
 			// Approved, but one payment at a time: say why nothing is moving.
 			if (openNow && !expired && !status.note) {
 				status.note = `Another payment is open: step ${stepsSent + 1} starts once it is sent, called off or expires.`;
+				status.held = true;
 			}
 			if (me === b.planner && !openNow && !expired) {
 				try {

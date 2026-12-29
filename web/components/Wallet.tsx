@@ -1467,7 +1467,7 @@ function Batches(c: Ctx) {
 								? `Approved. ${b.stepsSent} of ${b.items.length} sent; each step is checked and signed as its own payment.`
 								: `${b.approvers.length} of ${b.threshold} approvals. Approving lets this device approve each step that matches this list, and nothing else.`}
 						</p>
-						{b.note ? <p className={/^Another payment is open/.test(b.note) ? "notice" : "notice error"}>{b.note}</p> : null}
+						{b.note ? <p className={b.held ? "notice" : "notice error"}>{b.note}</p> : null}
 						<div className="actions">
 							{!b.iApproved && !c.alone ? (
 								<button type="button" disabled={!c.canAct || !runner} onClick={() => void c.act(() => runner!.approveBatch(b.id), "You approved the batch.")}>
