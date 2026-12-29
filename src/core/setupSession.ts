@@ -42,6 +42,26 @@ export class SetupSession {
 		const by = this.state.seat ?? this.state.claiming;
 		for (const w of r.writes) {
 			if (by === undefined) throw new Error("no seat to write as");
+			if (w.path.startsWith("stop/")) {
+				// The note telling the team that a code did not match. Cleared only once it is on the
+				// relay (or already there from this seat: a lost reply), so a failed write is retried;
+				// a failure never hides this device's own "stopped" screen.
+				try {
+					const res = await this.relay.put(w.path, seal(this.keys, w.path, by, hexToBytes(this.state.signSecret), w.body));
+					if (res === "taken") {
+						await this.fetch();
+						const there = this.docList.find((d) => d.path === w.path);
+						if (there?.by !== by) console.error("setup: stop note slot holds another seat's document", { walletId: this.state.walletId, seat: by, path: w.path });
+					}
+					this.state = { ...this.state, tellStop: undefined };
+					await this.persist(this.state);
+				} catch (e) {
+					console.error("setup: could not send the stop note; will retry", { walletId: this.state.walletId, seat: by, path: w.path, error: e });
+					this.lastStatus = r.status;
+					return r.status;
+				}
+				continue;
+			}
 			const result = await this.relay.put(w.path, seal(this.keys, w.path, by, hexToBytes(this.state.signSecret), w.body));
 			if (result === "taken" && !w.path.startsWith("seat/") && w.path !== "params") {
 				throw new Error(`another device already wrote ${w.path} for this seat`);

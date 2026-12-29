@@ -197,8 +197,8 @@ export function advance(state: SetupState, docs: Doc[]): { state: SetupState; wr
 	const writes: Write[] = [];
 	const done = (status: SetupStatus) => ({ state: s, writes, status });
 	if (s.stopped) {
+		// Sent until it lands: SetupSession clears tellStop only once the relay holds this seat's note.
 		if (s.tellStop && s.seat !== undefined) writes.push({ path: `stop/${s.seat}`, body: { reason: "code" } });
-		s.tellStop = undefined;
 		return done({ step: "stopped", reason: s.stopped });
 	}
 
@@ -232,11 +232,12 @@ export function advance(state: SetupState, docs: Doc[]): { state: SetupState; wr
 		}
 		const me = s.seat!;
 		// A seated teammate saw a code that did not match: nobody goes on (their share will never come).
-		for (const d of docs) {
+		// A device that already has its key is past this point; a late note does not undo it.
+		for (const d of s.key ? [] : docs) {
 			const m = /^stop\/(\d+)$/.exec(d.path);
 			const who = m && d.by === Number(m[1]) && d.by !== me ? claimOf(docs, d.by) : undefined;
 			if (who) {
-				s.stopped = `${who.name} saw a code that did not match on their screen, so setup stopped for everyone. Someone else may have your invite link. Make a new wallet and share the new link privately.`;
+				s.stopped = `${who.name.slice(0, 40)} saw a code that did not match on their screen, so setup stopped for everyone. Someone else may have your invite link. Make a new wallet and share the new link privately.`;
 				return done({ step: "stopped", reason: s.stopped });
 			}
 		}

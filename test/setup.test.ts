@@ -111,6 +111,49 @@ describe("wallet setup", () => {
 		expect(cara.state.sharesSent).toBeUndefined();
 	});
 
+	/** Makes this device's relay fail the next write to `path`: before it lands, or after (a lost reply). */
+	function failNextWrite(session: SetupSession, path: string, when: "before" | "after") {
+		const relayOf = session as unknown as { relay: { put(p: string, b: Uint8Array): Promise<string> } };
+		const put = relayOf.relay.put.bind(relayOf.relay);
+		let armed = true;
+		relayOf.relay.put = async (p, b) => {
+			if (!armed || p !== path) return put(p, b);
+			armed = false;
+			if (when === "after") await put(p, b);
+			throw new Error("relay timed out");
+		};
+	}
+
+	for (const when of ["before", "after"] as const) {
+		it(`a stop note whose write fails ${when} it lands is sent again, and the team still stops`, async () => {
+			const w = newWallet();
+			const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 3 }));
+			const bob = device(w, startJoiner(w.walletId, "Bob"));
+			const cara = device(w, startJoiner(w.walletId, "Cara"));
+			await settle([alice, bob, cara]);
+			failNextWrite(bob, `stop/${bob.state.seat}`, when);
+			const st = await bob.confirm(1, null); // no throw: Bob still sees why setup stopped
+			expect(st.step).toBe("stopped");
+			expect(bob.state.tellStop).toBe(true); // not told yet, as far as Bob knows
+			await settle([alice, bob, cara]); // Bob sends the note again here
+			const [a, b, c] = await settle([alice, bob, cara]); // and the others read it
+			expect(b?.step).toBe("stopped");
+			expect(bob.state.tellStop).toBeUndefined();
+			for (const x of [a, c]) expect(x?.step === "stopped" && x.reason).toMatch(/Bob saw a code that did not match/);
+		});
+	}
+
+	it("a device that already has its key is not stopped by a late stop note", async () => {
+		const w = newWallet();
+		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));
+		const bob = device(w, startJoiner(w.walletId, "Bob"));
+		await checkCodes([alice, bob], await settle([alice, bob]));
+		const [a] = await settle([alice, bob]);
+		expect(a?.step).toBe("ready");
+		await bob.write("stop/2", { reason: "code" });
+		expect((await alice.step()).step).toBe("ready");
+	});
+
 	it("a stop note from someone who holds no seat is ignored", async () => {
 		const w = newWallet();
 		const alice = device(w, startCreator(w.walletId, "Alice", { name: "Studio", threshold: 2, total: 2 }));
