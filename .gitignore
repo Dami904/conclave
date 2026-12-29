@@ -41,3 +41,6 @@ playwright-report/
 
 # Vercel build output and local project link
 .vercel/
+
+# Temporary live-site scripts (never committed)
+e2e/.live-*
