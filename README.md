@@ -16,7 +16,7 @@ Enough members must approve every payment, and outsiders never learn the balance
 [![Groth16 + FROST](https://img.shields.io/badge/Groth16-FROST%20inside%20the%20proof-16123a?style=flat)](#the-lines-that-hold-the-line)
 [![Demo video](https://img.shields.io/badge/demo-2%3A23%20on%20YouTube-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/VTDpgb2q8js)
 
-**[Demo](#demo)** · **[Judge it quickly](#judge-it-quickly)** · **[Proven on Stellar testnet](#proven-on-stellar-testnet)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)** · **[Limitations](#limitations)**
+**[Demo](#demo)** · **[How to run](#how-to-run)** · **[Judge it quickly](#judge-it-quickly)** · **[Proven on Stellar testnet](#proven-on-stellar-testnet)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)** · **[Limitations](#limitations)**
 
 </div>
 
@@ -61,6 +61,22 @@ second seal to sent at 0:56, and for the explorer at 1:04: it shows
 [the rent payment](https://stellar.expert/explorer/testnet/tx/06db210a44d05f5a00f61d4a72826347eee0ff1f696f30e8483bfd06fd3ec495)
 with a public amount of 0, the relayer as the only signer, and no recipient.
 
+## The problem
+
+A team that holds money together on a public chain has two bad options. With one shared key, whoever holds it can
+empty the wallet, and losing it loses everything. With a standard multisig the money is safe, but every salary,
+supplier and approver is on the public ledger for good: competitors read your payroll, and anyone can see who signs
+for the team. Conclave keeps the safety of "any `t` of `n` must agree" and leaves the ledger nothing to read.
+
+## Who it's for
+
+Any group that holds money together and shouldn't have to publish every payment to do it:
+- **Startups and small companies** paying salaries and suppliers without showing them to competitors.
+- **Families** pooling money across borders, where any two can approve.
+- **Newsrooms** paying sources who must stay unseen.
+- **Aid groups and NGOs** working where being seen paying someone is dangerous.
+- **DAOs and project teams** that want a threshold treasury without a public list of approvers.
+
 ## Judge it quickly
 
 **Live site: [conclave-wallet.vercel.app](https://conclave-wallet.vercel.app)** (Stellar testnet). The page is
@@ -101,7 +117,10 @@ pnpm test                                        # offline: no network, no secre
 
 ## Contents
 
+- [The problem](#the-problem)
+- [Who it's for](#who-its-for)
 - [Proven on Stellar testnet](#proven-on-stellar-testnet)
+- [Stellar tools in use](#stellar-tools-in-use)
 - [The core proof](#the-core-proof)
 - [How the pieces fit together](#how-the-pieces-fit-together)
 - [Architecture](#architecture)
@@ -110,14 +129,16 @@ pnpm test                                        # offline: no network, no secre
 - [Tested, not claimed](#tested-not-claimed)
 - [Engineering decisions](#engineering-decisions)
 - [What's scripted vs. real](#whats-scripted-vs-real)
-- [The app](#the-app)
+- [Live product surface](#live-product-surface)
 - [Deployed](#deployed)
 - [Limitations](#limitations)
 - [Tech stack](#tech-stack)
 - [Project layout](#project-layout)
-- [Run the checks](#run-the-checks)
+- [How to run](#how-to-run)
 - [Commands that touch the network](#commands-that-touch-the-network)
 - [Docs](#docs)
+- [What's next](#whats-next)
+- [How it was built](#how-it-was-built)
 - [License](#license)
 
 ---
@@ -154,6 +175,24 @@ it. The results recorded in [`PROGRESS.md`](PROGRESS.md):
 | the same spend again | `AlreadySpentNullifier` (9) |
 
 ---
+
+## Stellar tools in use
+
+Each piece does real work. None is decorative.
+
+| Piece | What Conclave uses it for | Code |
+|---|---|---|
+| **Soroban contracts** | The pool (notes, nullifiers, a Merkle tree of commitments, expiry by ledger), the Groth16 verifier, and the membership trees, one pool for XLM and one for USDC | [`contracts/`](contracts) |
+| **Stellar Private Payments** (Nethermind) | The pool circuits and contracts Conclave builds on, vendored at a pinned commit; our changes are listed | [`contracts/CONCLAVE_CHANGES.md`](contracts/CONCLAVE_CHANGES.md), [`circuits/vendor/spp`](circuits/vendor/spp) |
+| **Stellar RPC** | Contract simulation for the pool's reads (`is_known_root`, `is_spent`) and `getEvents` for the pool's history | [`src/core/poolReader.ts`](src/core/poolReader.ts), [`src/core/history.ts`](src/core/history.ts) |
+| **@stellar/stellar-sdk** | Building and submitting the relayer's `transact` calls, restoring archived pool entries before a payment, reading the pool | [`src/relayer/sdkGateway.ts`](src/relayer/sdkGateway.ts) |
+| **Stellar CLI** | Deploying the contracts, the live attack runs, and the dev relayer's identity | [`scripts/deploy-testnet.sh`](scripts/deploy-testnet.sh), [`src/relayer/cliSigner.ts`](src/relayer/cliSigner.ts) |
+| **Contract rent (TTL)** | The server watches the pool's and verifier's expiry (`/health`); a script extends it | [`src/server/lifetime.ts`](src/server/lifetime.ts), [`scripts/keep-alive.sh`](scripts/keep-alive.sh) |
+| **Friendbot and Circle's testnet USDC** | Test money for deposits into the XLM and USDC pools | [`src/core/assets.ts`](src/core/assets.ts) |
+| **stellar.expert** | Every sent payment in the app links to its transaction on the explorer | [`web/components/Wallet.tsx`](web/components/Wallet.tsx) |
+
+**Not used:** wallet extensions (Freighter and others), smart-wallet passkeys, SEP anchors and mainnet. Members
+never need a Stellar account: the relayer submits and pays the fee, so the chain never links a member to a payment.
 
 ## The core proof
 
@@ -386,18 +425,22 @@ Fund-safety guards are checked by removing each one and watching its test fail (
 - **Testnet money only.** Test XLM from Friendbot, and Circle's testnet USDC.
 - **Everything else is real**: every deposit, payment and cash-out above is a testnet transaction you can open.
 
-## The app
+## Live product surface
 
-One static app, served by the Conclave server (or Vercel in front of it):
+One static app, served by Vercel with its backend on Railway behind the same address:
 
 | Page | What it shows |
 |---|---|
-| Home | What Conclave is, how a payment is approved, what outsiders see, and "Try it alone" |
-| Wallet | Balance, the payment guide, new payment (add money, pay privately, cash out), activity with receipts |
-| Approvals | Every payment waiting for you, across all wallets on the device |
-| Members and device | Seats, invite links, repair a lost device, device lock, encrypted backups |
-| Messages and chats | Team rooms per wallet and per payment, direct chats by contact link |
-| Docs (`#docs`) | A searchable help centre: paying, receiving, security, privacy, how it works inside, the contracts |
+| [`/`](https://conclave-wallet.vercel.app) | What Conclave is, how a payment is approved, what outsiders see, and **Try it alone** |
+| [`#new`](https://conclave-wallet.vercel.app/#new) | Make a team wallet: name, members, how many must approve, XLM or USDC |
+| `#join=…` | Join a wallet from an invite link, then compare codes |
+| `#w=<wallet>` | The wallet: balance, the payment guide, pay, receive, activity with receipts, members, messages |
+| [`#approvals`](https://conclave-wallet.vercel.app/#approvals) | Every payment waiting for you, across all wallets on the device |
+| [`#contacts`](https://conclave-wallet.vercel.app/#contacts) | The address book, and the team's shared one |
+| [`#security`](https://conclave-wallet.vercel.app/#security) | Device lock (passkey or passphrase) and encrypted backups |
+| `#pay=…`, `#repair`, `#chat=…` | A payment link with its check code, repairing a lost device, a direct chat |
+| [`#docs`](https://conclave-wallet.vercel.app/#docs) | A searchable help centre: paying, receiving, security, privacy, how it works inside, the contracts |
+| [`/health`](https://conclave-wallet.vercel.app/health) | The backend's state: relayer ready, history copy in sync, days of contract rent left |
 
 ## Deployed
 
@@ -482,13 +525,44 @@ conclave/
 └─ docs/           limitations, threat model, API notes, ceremony, deploy, demo script
 ```
 
-## Run the checks
+## How to run
 
-You need Node 22 or later, [pnpm](https://pnpm.io) (`corepack enable`), circom 2.2.3 and Rust. No keys or funds.
+**Use it live (no setup):** open [conclave-wallet.vercel.app](https://conclave-wallet.vercel.app) and press
+**Try it alone**. It runs a whole 2-of-3 wallet in one browser on Stellar testnet: setup, a payment, two approvals,
+the proof and the send.
+
+**Run it locally.** You need Node 22 or later, [pnpm](https://pnpm.io) (`corepack enable`), circom 2.2.3 and Rust.
 
 ```bash
 pnpm install
+cargo install --locked --git https://github.com/iden3/circom --tag v2.2.3 circom   # once
 pnpm circuits:build && pnpm circuits:keys:dev   # compile the circuits; a throwaway proving key
+pnpm dev                                        # the app on http://localhost:3000, a dev backend on :8787
+```
+
+Then open http://localhost:3000 and press **Try it alone**. Sending to testnet locally needs a funded
+`conclave-relayer` identity in the [Stellar CLI](https://developers.stellar.org/docs/tools/cli)
+(`stellar keys generate conclave-relayer --network testnet --fund`). A fresh development key works for tests and
+local runs, but not against the deployed pool, whose verifier was made from one specific key.
+
+**Environment variables.** `pnpm dev` and `pnpm test` need none. The hosted server
+(`pnpm build && pnpm build:server`, then `node dist-server/main.js`, or the `Dockerfile`) reads these, with details in
+[`docs/DEPLOY.md`](docs/DEPLOY.md):
+
+| Variable | Meaning |
+|---|---|
+| `PORT` | port to listen on (default 8080) |
+| `DATA_DIR` | where relay documents and the pool history copy are kept; must persist |
+| `RELAYER_SECRET` | the relayer account's secret key, set in the host's secret settings, never in a file; without it the app is read-only |
+| `PROXY_SECRET` | behind Vercel: a shared value so the backend only answers the site (set on both) |
+| `TRUST_PROXY` | how many proxies sit in front of the server (2 behind Vercel) |
+| `CONCLAVE_BACKEND_URL` | Vercel build only: the backend's https origin |
+
+### Run the checks
+
+No keys or funds needed.
+
+```bash
 pnpm lint
 pnpm typecheck
 pnpm test                                       # offline: no network, no secrets (a few minutes)
@@ -496,10 +570,6 @@ pnpm contracts:test                             # the Rust contract tests
 pnpm build && pnpm e2e                          # the app, then the browser tests (E2E_CHANNEL=chrome for your Chrome)
 pnpm guardrails                                 # no key material, no network from tests
 ```
-
-Run it locally with `pnpm dev`: the app on :3000 and a dev backend on :8787. Sending needs a funded
-`conclave-relayer` Stellar CLI identity. A fresh development key works for tests and local runs, but not against the
-deployed pool, whose verifier was made from one specific key.
 
 ## Commands that touch the network
 
@@ -527,6 +597,27 @@ Hosting the server and the app: [`docs/DEPLOY.md`](docs/DEPLOY.md) and [`CONTRIB
 - [`docs/DEMO.md`](docs/DEMO.md): the demo script
 - [`docs/UI_AUDIT.md`](docs/UI_AUDIT.md): the UI review, with before and after pictures
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): commands, rules and what CI runs
+
+## What's next
+
+| Step | Why |
+|---|---|
+| **An independent audit** of the circuit change, the contracts, the signing protocol and the relay | Nothing here has had outside review; it comes before any real money |
+| **A multi-party proving-key ceremony** | Today both phase-2 contributions came from one machine; any one honest outside contributor removes that trust |
+| **Signed releases of the app** | So a member can check the page they run is a reviewed build, not only compare fingerprints by hand |
+| **Changing members without moving the money** | Today a new member list means a new wallet; resharing the key would keep the wallet |
+| **Mainnet, only after the audit** | Testnet only until then |
+
+## How it was built
+
+Built during Stellar Hacks: Full Orbit, from 22 Dec 2026; [`PROGRESS.md`](PROGRESS.md) records the decisions and
+each day's checks, and the git history the rest. Vendored code is marked as such and keeps its licence:
+- Stellar Private Payments (Nethermind, Apache-2.0): the pool contracts in `contracts/` and circuits in `circuits/vendor/spp/`
+- frost-babyjubjub (MIT): `packages/frost-bjj`
+
+Libraries, used as dependencies: snarkjs and circomlib (GPL-3.0), `@noble/curves`, `@noble/hashes` and
+`@noble/post-quantum`, `@stellar/stellar-sdk`, React and Next.js, qrcode-generator, and Fontsource fonts (OFL-1.1).
+Every notice is in [`web/public/licenses/NOTICES.txt`](web/public/licenses/NOTICES.txt).
 
 ## License
 
