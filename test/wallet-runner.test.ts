@@ -9,6 +9,7 @@ import { createRelay } from "../src/relay/handler";
 import { memoryStore } from "../src/relay/memoryStore";
 import { parseReceiveAddress } from "../src/core/noteBox";
 import { STROOPS_PER_XLM } from "../src/core/proposal";
+import { checkCode } from "../web/lib/paymentWords";
 import { RelayClient } from "../src/core/relayClient";
 import type { deriveWalletKeys, } from "../src/core/seal";
 import { startJoiner } from "../src/core/setup";
@@ -64,6 +65,20 @@ describe("wallet runner", () => {
 		expect(after.proposals.find((p) => p.id === out)!.words).toBe("Cashed out 1.5 XLM publicly to GB4QU5…EAW5.");
 		// No device keeps nonces after signing.
 		for (const r of runners) expect(Object.keys(r.signer.nonces)).toHaveLength(0);
+	});
+
+	it("a payment carries its whole receive address, so its check code matches the payee's own", async () => {
+		const { runners, otherRunner } = await setupTeams();
+		const dep = await runners[0]!.propose({ kind: "deposit", amount: 10n * XLM });
+		await runners[0]!.approve(dep);
+		await runners[1]!.approve(dep);
+		for (let r = 0; r < 4; r++) for (const x of runners) await x.tick();
+		const address = (await otherRunner.tick()).address;
+		expect(address.length).toBeGreaterThan(1000); // a post-quantum key is in it
+		const id = await runners[0]!.propose({ kind: "pay", amount: XLM, to: parseReceiveAddress(address) });
+		const seen = (await runners[1]!.tick()).proposals.find((p) => p.id === id)!;
+		expect(seen.to).toBe(address);
+		expect(checkCode(seen.to!)).toBe(checkCode(address));
 	});
 
 	it("refuses to cash out more than the wallet holds, or to a bad account", async () => {

@@ -2,6 +2,7 @@
 // addresses too long to compare by eye, the proof's steps, what outsiders see of each kind of
 // payment, and a payment page's title.
 import { sha256 } from "@noble/hashes/sha2.js";
+import { short } from "../../src/core/proposal";
 
 /** Stellar closes a ledger about every 5 seconds. */
 const LEDGER_SECONDS = 5;
@@ -70,10 +71,24 @@ export function outsidersSee(kind: "deposit" | "pay" | "withdraw" | undefined): 
 	return ["That the pool was used", "A proof that the pool's rules were kept", "Two sealed notes nobody else can open"];
 }
 
-/** A payment page's title: the payment in words, without its full stop, cut at a word past 60. */
-export function pageTitle(words: string | undefined): string {
+/** A payment's words split for its card: the payment itself, then the rest (such as what stays in the wallet). Every word is kept. */
+export function splitWords(words: string | undefined): [string, string] {
+	if (!words) return ["", ""];
+	// a sentence ends at a full stop followed by a space: never inside an amount (6.5) or an address (conclave2.ab…)
+	const m = /\.\s+/.exec(words);
+	if (!m) return [words.trim(), ""];
+	return [words.slice(0, m.index + 1).trim(), words.slice(m.index + m[0].length).trim()];
+}
+
+/**
+ * A payment page's title, short enough for a phone: the first sentence of its words, without "privately"
+ * and its full stop, with the address-book name in place of the address when `named` is that address,
+ * cut at a word past 60.
+ */
+export function pageTitle(words: string | undefined, named?: { address: string; name: string }): string {
 	if (!words) return "A payment";
-	const w = words.trim().replace(/\.$/, "");
+	let w = splitWords(words)[0].replace(/\.$/, "").replace(/ privately to /, " to ");
+	if (named?.name) w = w.split(short(named.address)).join(named.name);
 	if (w.length <= 60) return w;
 	const cut = w.slice(0, 60);
 	return `${cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:]$/, "")}…`;

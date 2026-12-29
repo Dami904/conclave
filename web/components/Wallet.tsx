@@ -2,7 +2,7 @@
 // A ready wallet, in pages: overview, new payment, a payment, activity, receive,
 // members. One set of runners per wallet lives here across the pages; only one
 // tab per wallet may sign (Web Locks), others only show.
-import { PROOF_STEPS, checkCode, outsidersSee, pageTitle, proofStep, timeLeft } from "../lib/paymentWords";
+import { PROOF_STEPS, checkCode, outsidersSee, pageTitle, proofStep, splitWords, timeLeft } from "../lib/paymentWords";
 import { ChatRoom } from "../../src/core/chat";
 import { ChatPanel } from "./Chat";
 import { formatPayRequest } from "../../src/core/payRequest";
@@ -256,7 +256,11 @@ export function Wallet(props: WalletProps) {
 	const titles: Record<WalletPage, string> = {
 		overview: s.params?.name || "Wallet",
 		pay: "New payment",
-		payment: pageTitle(snap?.proposals.find((x) => x.id === props.arg)?.words),
+		payment: (() => {
+			const p = snap?.proposals.find((x) => x.id === props.arg);
+			const name = p?.to ? nameFor(contacts, p.to) : undefined;
+			return pageTitle(p?.words, p?.to && name ? { address: p.to, name } : undefined);
+		})(),
 		activity: "Activity",
 		receive: "Receive",
 		members: "Members & device",
@@ -1225,6 +1229,8 @@ function ProposalCard({ c, p, detail }: { c: Ctx; p: ProposalStatus; detail?: bo
 	// Play alone: call it off as the proposer, whichever member that is here.
 	const canceller = p.by === c.mySeat ? me : others.find((o) => o.seat === p.by)?.runner ?? me;
 	const iAskedOff = p.cancelBy?.includes(c.mySeat);
+	// the payment in bold; what follows it (such as what stays in the wallet) under it, smaller
+	const [first, rest] = splitWords(p.words);
 	return (
 		<article className="card proposal" data-proposal={p.id}>
 			<div className="top-line">
@@ -1232,8 +1238,9 @@ function ProposalCard({ c, p, detail }: { c: Ctx; p: ProposalStatus; detail?: bo
 				{badge}
 			</div>
 			<p className="words">
-				{detail || !open ? p.words ?? "A payment this device could not read" : <a href={walletHref(c.walletId, "payment", p.id)}>{p.words ?? "A payment this device could not read"}</a>}
+				{detail || !open ? first || "A payment this device could not read" : <a href={walletHref(c.walletId, "payment", p.id)}>{first || "A payment this device could not read"}</a>}
 			</p>
+			{rest ? <p className="words-rest">{rest}</p> : null}
 			{p.memo ? <p className="memo">{p.memo}</p> : null}
 			{nameFor(c.contacts, p.to) ? (
 				<p className="muted" data-contact-name>

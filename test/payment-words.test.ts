@@ -1,7 +1,8 @@
 // Plain-words helpers for the wallet screens: time left instead of ledger numbers, a short check
 // code for long addresses, the proof's steps, what outsiders see, and a payment's page title.
 import { describe, expect, it } from "vitest";
-import { checkCode, outsidersSee, pageTitle, proofStep, timeLeft } from "../web/lib/paymentWords";
+import { short } from "../src/core/proposal";
+import { checkCode, outsidersSee, pageTitle, proofStep, splitWords, timeLeft } from "../web/lib/paymentWords";
 
 describe("time left, in words", () => {
 	it("counts down from the expiry ledger at 5 s a ledger", () => {
@@ -65,5 +66,35 @@ describe("a payment page's title", () => {
 		expect(long.length).toBeLessThanOrEqual(61);
 		expect(long.endsWith("…")).toBe(true);
 		expect(pageTitle(undefined)).toBe("A payment");
+	});
+});
+
+describe("a payment page's title, kept to one line on a phone", () => {
+	const to = `conclave2.${"05e589a1".repeat(8)}fbV1pw`;
+	const words = `Pay 6 XLM privately to ${short(to)}. 14 XLM stays in the wallet.`;
+	it("is the first sentence only, without 'privately'", () => {
+		expect(pageTitle(words)).toBe(`Pay 6 XLM to ${short(to)}`);
+		expect(pageTitle("Pay 6.5 XLM privately to Bo. 1 XLM stays in the wallet.")).toBe("Pay 6.5 XLM to Bo");
+	});
+	it("names the address-book entry instead of the address", () => {
+		expect(pageTitle(words, { address: to, name: "Landlord" })).toBe("Pay 6 XLM to Landlord");
+		expect(pageTitle(`Paid 6 XLM privately to ${short(to)}.`, { address: to, name: "Landlord" })).toBe("Paid 6 XLM to Landlord");
+	});
+	it("ignores a name for another address", () => {
+		expect(pageTitle(words, { address: `${to}x`, name: "Someone else" })).toBe(`Pay 6 XLM to ${short(to)}`);
+	});
+});
+
+describe("a payment's words, split for the card", () => {
+	it("keeps every word: the payment first, the rest after", () => {
+		const words = "Pay 6 XLM privately to conclave2.05e589…fbV1pw. 14 XLM stays in the wallet.";
+		const [first, rest] = splitWords(words);
+		expect(first).toBe("Pay 6 XLM privately to conclave2.05e589…fbV1pw.");
+		expect(rest).toBe("14 XLM stays in the wallet.");
+		expect(`${first} ${rest}`).toBe(words);
+	});
+	it("does not split inside an amount or an address", () => {
+		expect(splitWords("Pay 6.5 XLM privately to conclave2.ab…cd.")).toEqual(["Pay 6.5 XLM privately to conclave2.ab…cd.", ""]);
+		expect(splitWords(undefined)).toEqual(["", ""]);
 	});
 });
