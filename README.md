@@ -49,7 +49,7 @@ its transaction has really been sent, and links it on stellar.expert.
 
 | | |
 |---|---|
-| **715** | tests passing: 456 TypeScript (unit, protocol and real Groth16 proofs) and 259 Rust (the contracts), plus 4 browser tests |
+| **719** | tests passing: 460 TypeScript (unit, protocol and real Groth16 proofs) and 259 Rust (the contracts), plus 4 browser tests |
 | **11** | attacks tested off-chain in 16 tests, each refused ([the core proof](#the-core-proof)) |
 | **5 of 5** | tampered spends refused by the real testnet pool |
 | **0** | devices that ever hold the whole key |
@@ -316,7 +316,7 @@ signature.e <== sigE;
 
 ## Tested, not claimed
 
-**715 tests pass**: 456 TypeScript (`pnpm test`, offline, no secrets) and 259 Rust (`pnpm contracts:test`), plus
+**719 tests pass**: 460 TypeScript (`pnpm test`, offline, no secrets) and 259 Rust (`pnpm contracts:test`), plus
 4 browser tests (`pnpm e2e`). CI runs all of them on every push.
 
 | Proof | Test |

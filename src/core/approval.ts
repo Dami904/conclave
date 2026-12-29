@@ -238,6 +238,24 @@ export function approve(state: SignerState, key: Key, v: SpendView, seat: number
 }
 
 /**
+ * An approval this device saved but the relay does not show (its write timed out before it
+ * landed): the same commitment, to send again. Undefined when there is nothing to resend.
+ */
+export function unsentCommit(state: SignerState, key: Key, v: SpendView, seat: number) {
+	const k = roundKey(v.id, v.round);
+	const mine = state.commits?.[k];
+	if (!state.nonces[k] || !mine || v.commits.some((c) => c.seat === seat)) return undefined;
+	return { path: ownSlot(key, `${prefix(v)}/commit/${seat}`), body: mine };
+}
+
+/** True when the relay shows exactly this device's saved commitment for the seat and round. */
+export function showsMyCommit(state: SignerState, v: SpendView, seat: number): boolean {
+	const mine = state.commits?.[roundKey(v.id, v.round)];
+	const shown = v.commits.find((c) => c.seat === seat)?.commitment;
+	return !!mine && !!shown && JSON.stringify(mine) === JSON.stringify(shown);
+}
+
+/**
  * Round 2 for this seat. `message` must be the one this device computed with
  * checkProposal, never one taken from another device. Returns the share to
  * publish (if any) and the state with the used or unneeded nonces deleted.

@@ -4,7 +4,7 @@
 // injected so the same code runs in the browser and in tests.
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { helperWrites, repairCode, repairViews } from "./repairFlow";
-import { MAX_ROUNDS, type SignerState, ownSlot, type SpendView, aggregate, approve, forgetAllRounds, forgetNonces, roundKey, signIfChosen, signingSet, spendViews, staleRounds } from "./approval";
+import { MAX_ROUNDS, type SignerState, ownSlot, type SpendView, aggregate, approve, forgetAllRounds, forgetNonces, roundKey, showsMyCommit, signIfChosen, signingSet, spendViews, staleRounds, unsentCommit } from "./approval";
 import type { CircuitHasher } from "./hasher";
 import type { PoolHistory } from "./history";
 import type { PoolReader } from "./poolReader";
@@ -297,12 +297,23 @@ export class WalletRunner {
 	private async commit(v: SpendView): Promise<void> {
 		const r = approve(this.signer, signingKey(this.session.state), v, this.session.state.seat!);
 		await this.setSigner(r.state);
-		const put = await this.session.write(r.write.path, r.write.body);
-		if (put === "taken") {
-			// Another device or tab of this seat committed first: these nonces must never sign.
-			await this.setSigner(forgetNonces(this.signer, v.id, v.round));
-			throw new Error("this seat already approved from another device or tab");
-		}
+		await this.publishCommit(v, r.write);
+	}
+
+	/**
+	 * Writes this seat's commitment. "taken" is not proof another device or tab committed first:
+	 * an earlier write of ours may have landed with its reply lost (a timeout). The slot is read
+	 * again, and the nonces are kept when it holds this device's own commitment.
+	 */
+	private async publishCommit(v: SpendView, write: { path: string; body: unknown }): Promise<void> {
+		const put = await this.session.write(write.path, write.body);
+		if (put !== "taken") return;
+		await this.session.refresh();
+		const now = this.views().find((x) => x.id === v.id && x.round === v.round);
+		if (now && showsMyCommit(this.signer, now, this.session.state.seat!)) return;
+		// Another device or tab of this seat committed first: these nonces must never sign.
+		await this.setSigner(forgetNonces(this.signer, v.id, v.round));
+		throw new Error("this seat already approved from another device or tab");
 	}
 
 	private async setSigner(s: SignerState) {
@@ -483,6 +494,12 @@ export class WalletRunner {
 				let s = this.signer;
 				for (const r of stale) s = forgetNonces(s, v.id, r);
 				await this.setSigner(s);
+			}
+			// An approval saved here but not on the relay (its write timed out on the way): send it again.
+			const unsent = unsentCommit(this.signer, key, v, me);
+			if (unsent) {
+				await this.publishCommit(v, unsent).catch((e) => console.error("re-sending an approval failed", { id: v.id, error: (e as Error).message }));
+				continue; // the next pass sees it
 			}
 			// A stand-in round: this seat approved before, and the proposal is unchanged, so approve again.
 			if ((v.round ?? 0) > 0 && v.approvedEver?.has(me) && !v.commits.some((c) => c.seat === me) && !this.signer.nonces[rk]) {
