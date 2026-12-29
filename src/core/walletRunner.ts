@@ -621,6 +621,10 @@ export class WalletRunner {
 				}
 				continue;
 			}
+			// Approved, but one payment at a time: say why nothing is moving.
+			if (openNow && !expired && !status.note) {
+				status.note = `Another payment is open: step ${stepsSent + 1} starts once it is sent, called off or expires.`;
+			}
 			if (me === b.planner && !openNow && !expired) {
 				try {
 					const item = b.items[stepsSent]!;
@@ -662,11 +666,13 @@ export class WalletRunner {
 	 * the money sits in more than two notes. `left` notes need another move afterwards.
 	 */
 	async planMove(to: string): Promise<{ kind: "payment" | "batch"; id: string; left: number }> {
+		if (!this.canSign) throw new Error("Another tab is open for this wallet. Use that tab.");
 		const address = formatReceiveAddress(parseReceiveAddress(to));
+		// Read the wallet first: a page that has only just opened has not read it yet.
+		await this.refresh();
 		if (parseReceiveAddress(address).owner === this.wallet!.address.owner) throw new Error("that is this wallet's own address");
 		const theirs = parseReceiveAddress(address).asset ?? "XLM";
 		if (theirs !== (this.deps.asset ?? "XLM")) throw new Error(`the new wallet holds ${theirs}; this one holds ${this.deps.asset ?? "XLM"}, so the money cannot move across privately`);
-		await this.refresh();
 		const { steps, left } = movePlan(this.wallet!.notes.filter((n) => !n.spent).map((n) => n.amount));
 		if (!steps.length) throw new Error("there is nothing to move");
 		const memo = "Moving everything to the new wallet";

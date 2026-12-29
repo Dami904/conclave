@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_BATCH } from "../src/core/batch";
 import { movePlan } from "../src/core/move";
 import { STROOPS_PER_XLM } from "../src/core/proposal";
+import { WalletRunner } from "../src/core/walletRunner";
 import { setupTeams } from "./teams";
 
 const XLM = STROOPS_PER_XLM;
@@ -17,6 +18,17 @@ describe("moving a wallet's money", () => {
 		expect([many.steps.length, many.left]).toEqual([MAX_BATCH, 3]);
 		expect(many.steps[0]).toBe(25n);
 	});
+
+	it("can be proposed from a page that has only just opened (nothing read yet)", async () => {
+		const { runners, otherRunner, carry, team, pool } = await setupTeams();
+		await carry(1, { kind: "deposit", amount: 2n * XLM }, [1, 2]);
+		const to = (await otherRunner.tick()).address;
+		const own = (await runners[0]!.tick()).address;
+		const fresh = () => new WalletRunner(team[0]!, { nonces: {} }, () => {}, pool.deps, true);
+		await expect(fresh().planMove(own)).rejects.toThrow(/own address/);
+		const r = await fresh().planMove(to);
+		expect(r.kind).toBe("payment");
+	}, 600_000);
 
 	it("a wallet with one or two notes moves in one payment, and ends empty", async () => {
 		const { runners, otherRunner, carry } = await setupTeams();
