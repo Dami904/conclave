@@ -1126,8 +1126,11 @@ function PaymentPage(c: Ctx & { id: string }) {
 					<dd>{p.signingSet ? p.signingSet.filter((x) => p.shares.includes(x) || p.sent).map(c.nameOf).join(", ") || "nobody yet" : "not chosen yet"}</dd>
 					{p.cancelBy?.length ? (
 						<>
-							<dt>Called off by</dt>
-							<dd>{p.cancelBy.map(c.nameOf).join(", ")}</dd>
+							<dt>{p.cancelled ? "Called off by" : "Asked to call it off"}</dt>
+							<dd>
+								{p.cancelBy.map(c.nameOf).join(", ")}
+								{p.cancelled ? "" : ` (${p.cancelBy.length} of ${p.threshold} needed, or the proposer)`}
+							</dd>
 						</>
 					) : null}
 					{isOpen(p) ? (
