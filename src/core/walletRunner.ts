@@ -156,7 +156,7 @@ const RETRY_MAX_MS = 600_000;
  */
 export const STAND_IN_MS = 600_000;
 
-/** Longest recipient text shown: a receive address is about 1,600 characters; anything longer is not one. */
+/** Longest recipient text shown: a receive address is about 2,100 characters (2.1 KB); anything longer is not one. */
 const MAX_TO = 4096;
 
 export class WalletRunner {
@@ -375,7 +375,7 @@ export class WalletRunner {
 				mine: v.proposal!.by === me, iApproved: !!v.approvedEver?.has(me) || !!this.signer.nonces[rk],
 				note: this.notes.get(v.id),
 				memo: typeof (p as { memo?: unknown }).memo === "string" ? (p as { memo: string }).memo : undefined,
-				// whole, never cut: a receive address carries a post-quantum key (about 1,600 characters), and its
+				// whole, never cut: a receive address carries a post-quantum key (about 2,100 characters), and its
 				// check code and address-book name are worked out from all of it
 				to: typeof p.to === "string" && p.to.length <= MAX_TO ? p.to : undefined,
 				cancelBy: v.cancelBy?.length ? [...v.cancelBy] : undefined,

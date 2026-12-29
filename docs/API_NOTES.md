@@ -84,8 +84,17 @@ code; **(observed)** from a run on testnet. Update when measured.
 
 ## Relay (ours)
 
-- Write-once slots: writing identical bytes to a filled slot returns 200 (safe retry); different bytes return 409.
+- Write-once slots: writing identical bytes to a filled slot returns 200; different bytes return 409. Devices seal
+  every write afresh (a new random nonce), so a device's own retry is never byte-identical: it gets 409 if the first
+  write had landed. 409 alone therefore does not prove another device wrote the slot.
 - Reads are append-only lists with a cursor, so a client that missed a response re-reads from its last cursor.
+- Every client call (headers and body) gives up after 30 s (`src/core/relayClient.ts`), so a relay that stops
+  answering, or sends headers and then stalls, cannot freeze a device. A timed-out read failed; a timed-out write is
+  UNKNOWN (it may have landed), and the next read shows which.
+- An approval commitment whose write timed out is reconciled, not dropped: if the relay doesn't show it, the device
+  sends the same commitment again; if a resend gets 409, the device reads the slot and keeps its nonces when it holds
+  this device's own commitment (`publishCommit` in `src/core/walletRunner.ts`, `test/commit-retry.test.ts`). Only a
+  different commitment in the slot means another tab of this seat committed first, and then the nonces are deleted.
 
 ## Testnet fees (observed 2026-12-22)
 

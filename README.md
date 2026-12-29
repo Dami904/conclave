@@ -14,8 +14,9 @@ Enough members must approve every payment, and outsiders never learn the balance
 [![Live](https://img.shields.io/badge/live-conclave--wallet.vercel.app-22C55E?style=flat)](https://conclave-wallet.vercel.app)
 [![Stellar testnet](https://img.shields.io/badge/Stellar%20testnet-pool%20live-5b3df5?style=flat)](https://stellar.expert/explorer/testnet/contract/CDS6IEXQY3UTTNAM4NWKXBIU3XW5PKRUPBRQST5RZDGZWHOPVHOP3DYU)
 [![Groth16 + FROST](https://img.shields.io/badge/Groth16-FROST%20inside%20the%20proof-16123a?style=flat)](#the-lines-that-hold-the-line)
+[![Demo video](https://img.shields.io/badge/demo-2%3A23%20on%20YouTube-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/VTDpgb2q8js)
 
-**[Judge it quickly](#judge-it-quickly)** · **[Proven on Stellar testnet](#proven-on-stellar-testnet)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)** · **[Limitations](#limitations)**
+**[Demo](#demo)** · **[Judge it quickly](#judge-it-quickly)** · **[Proven on Stellar testnet](#proven-on-stellar-testnet)** · **[The core proof](#the-core-proof)** · **[What happens when](#what-happens-when)** · **[Limitations](#limitations)**
 
 </div>
 
@@ -38,6 +39,27 @@ signers, no amounts, no recipient. It is built on Nethermind's Stellar Private P
 
 > **Testnet only. Not audited.** Key shares are sealed on each device by a passkey or passphrase, and the page can
 > read them while it is unlocked.
+
+## Demo
+
+<a href="https://youtu.be/VTDpgb2q8js"><img src="https://img.youtube.com/vi/VTDpgb2q8js/maxresdefault.jpg" alt="Conclave demo video (2:23)" width="720" /></a>
+
+| | |
+|---|---|
+| [0:00](https://youtu.be/VTDpgb2q8js?t=0) | Two of three, live on testnet |
+| [0:34](https://youtu.be/VTDpgb2q8js?t=34) | Setting up a team, and a code that doesn't match |
+| [0:48](https://youtu.be/VTDpgb2q8js?t=48) | Proposing, checking and sealing a payment |
+| [0:56](https://youtu.be/VTDpgb2q8js?t=56) | The proof and the send |
+| [1:04](https://youtu.be/VTDpgb2q8js?t=64) | What the explorer shows, and what the team sees |
+| [1:16](https://youtu.be/VTDpgb2q8js?t=76) | The hard part: FROST inside the proof |
+| [1:41](https://youtu.be/VTDpgb2q8js?t=101) | Repair, batches, payment links, changing members |
+| [2:06](https://youtu.be/VTDpgb2q8js?t=126) | Tested, not claimed |
+
+Every phone and explorer screen in the video is a recording of the real app (this repo's build) on Stellar testnet, not a mock-up. The
+three members ran in three separate browsers against the live backend. Watch for the **46 seconds** from the
+second seal to sent at 0:56, and for the explorer at 1:04: it shows
+[the rent payment](https://stellar.expert/explorer/testnet/tx/06db210a44d05f5a00f61d4a72826347eee0ff1f696f30e8483bfd06fd3ec495)
+with a public amount of 0, the relayer as the only signer, and no recipient.
 
 ## Judge it quickly
 

@@ -33,8 +33,9 @@ Who is trusted with what, and what happens if each part is compromised. Testnet 
   wrong outcome. A false "failed" cannot lead to paying twice: the pool applies each nullifier once. A false
   "confirmed" is not believed: devices record a payment only when its own outputs appear on chain (tested).
 - **The website code:** the largest risk of a browser wallet. A tampered page could steal key shares. Mitigations: no
-  outside scripts, a strict content security policy and open code. Build fingerprints are not published yet, so a
-  visitor cannot check that the hosted page matches the code. These reduce the risk; they do not remove it.
+  outside scripts, a strict content security policy and open code. The footer shows the build's fingerprint, and
+  `scripts/check-site.mjs` compares a hosted site with a build made from this repo (on Linux), but only at the moment
+  it runs: the page could change on the next visit. These reduce the risk; they do not remove it.
 - **The proof-key setup:** whoever controls its randomness can forge proofs for this pool. The ceremony has run
   (`docs/CEREMONY.md`): phase 1 is the public Perpetual Powers of Tau (80 contributors), but both phase-2
   contributions came from the one builder's machine, so phase 2 rests on that machine. A real launch needs
@@ -88,7 +89,7 @@ the real testnet pool by `pnpm live:attacks` (results in `deployments/testnet-ru
 | 5 | A signature from one payment reused on another | The message covers nullifiers, outputs and expiry | 7 |
 | 6 | The same money spent twice | Nullifiers, checked on chain | 9 |
 | 7 | More money out than in | Amounts balance inside the circuit; the pool checks the public amount | 6 |
-| 8 | Two tabs sign at once | One-tab lock; a refused commitment drops its nonces | — |
+| 8 | Two tabs sign at once | One-tab lock; nonces whose commitment is not the one in the slot are dropped (a device's own timed-out write is recognised, not dropped) | — |
 | 9 | A broken signature piece | Each share is verified; the sender is named, nothing is sent | — |
 | 10 | A swapped member code during setup | Members compare codes; "none of these" stops setup on that device, and its signed stop note stops every other member's too | — |
 | 11 | A member pre-writes other members' relay slots | Slot names carry a tag only the owner can compute; a false "sent" is checked against the pool | `test/attacks.test.ts` 11 |

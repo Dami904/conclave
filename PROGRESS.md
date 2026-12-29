@@ -2,7 +2,7 @@
 
 Status, decisions and proof for each step. Updated in the same change as the work.
 
-**Deadline:** Tue 29 Dec 2026, 21:00 (UTC+1). **Target:** submitted by 18:00.
+**Deadline:** Fri 1 Jan 2027, 18:00 (UTC+1) (extended from 29 Dec 2026).
 
 ## Milestones
 
@@ -13,9 +13,9 @@ Status, decisions and proof for each step. Updated in the same change as the wor
 | Two browsers create one wallet | Dec 24 | Done | `test/setup.test.ts`, browser runs below |
 | A private payment works on screen | Dec 25 | Done | browser run, tx in `testnet-runs.jsonl` |
 | Cash out, receiving, play-alone | Dec 26 | Done | `test/play-alone.test.ts`, browser runs |
-| Live link, attack tests, demo script | Dec 27 | Attack tests and hosting kit done; deploy and demo script pending | `test/attacks.test.ts`, `pnpm live:attacks` |
-| README, video, testers | Dec 28 | Not started | |
-| Submitted | Dec 29 | Not started | |
+| Live link, attack tests, demo script | Dec 27 | Done | [conclave-wallet.vercel.app](https://conclave-wallet.vercel.app), `test/attacks.test.ts`, `pnpm live:attacks`, `docs/DEMO.md` |
+| README, video, testers | Dec 28 | README and video done; outside testers not recorded here | `README.md`, [demo video](https://youtu.be/VTDpgb2q8js) |
+| Submitted | Jan 1 | Not yet | |
 
 ## Decisions
 
@@ -43,6 +43,10 @@ Status, decisions and proof for each step. Updated in the same change as the wor
 | Payment submitter (`conclave-relayer`) | `GAZGXJTOXD7TFVQTLP2BKXH5V2FBYWAPA2GMPZWD7KH4RR3NVU2NOXXV` |
 
 ## Log
+
+The log below covers 22 and 23 Dec in detail, then 29 Dec. The work of 24 to 28 Dec (post-quantum sealing, the
+USDC pool, the ceremony, the testnet redeploy, hosting on Vercel and Railway) is recorded in the git history and in
+the dated sections of `docs/LIMITATIONS.md`.
 
 - **2026-12-22:** Project created. Circuit written: 17,460 constraints at full size (tree depth 20). 17 tests on the
   spending rule pass: any two of three members can spend; one member, another team, a forged signature, the view key
@@ -282,3 +286,22 @@ Both first returned FAIL. Fixed:
   while the proof was being made; "Approve as" buttons stayed after the threshold; the cash-out track said "Sent
   privately"; the "Proposed" confirmation was cleared at once (now fades after 8 s).
 - Gates: lint, guardrails (194 files), typecheck (root + web), build, build:server; full suite 187/187.
+
+## 2026-12-29: fixes found while filming the demo
+
+- **Payments cut the recipient's address to 200 characters.** A receive address is about 2,100 (it carries an
+  ML-KEM-1024 key), so a payment's check code differed from the payee's own and no address-book name matched. The
+  whole address is kept now (`src/core/walletRunner.ts`); test `a payment carries its whole receive address…` failed
+  first.
+- **A setup tap could be dropped** while a background read ran, and a stray second tap on an answered seat could stop
+  setup. Taps now wait their turn (`web/lib/oneAtATime.ts`) and `confirmCode` ignores taps on answered seats, a stopped
+  setup or a made key. Tests failed first; the queue test fails with the old drop restored.
+- **A silent relay could freeze a device.** Every relay call (headers and body) gives up after 30 s; a timed-out write
+  is reported as unknown (`test/relay-timeout.test.ts`).
+- **A timed-out approval write stalled the payment.** Lost on the way: nothing re-sent it. Landed with its reply lost:
+  a re-send got 409 and the device dropped its own nonces. Now the saved commitment is sent again, and a 409 is checked
+  against the slot before nonces are dropped (`test/commit-retry.test.ts`). Guard-checked: with the slot check
+  disabled, the "taken" test fails. A called-off payment is never re-sent (tested).
+- reliability-auditor: PASS on each change. Gates: lint, typecheck, 460 TypeScript + 259 Rust tests, 4 browser tests,
+  CI green on `4f86c92`. Vercel and Railway deployed from that commit; `/health` ok.
+
