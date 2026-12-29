@@ -49,7 +49,7 @@ its transaction has really been sent, and links it on stellar.expert.
 
 | | |
 |---|---|
-| **699** | tests passing: 439 TypeScript (unit, protocol and real Groth16 proofs) and 260 Rust (the contracts), plus 4 browser tests |
+| **715** | tests passing: 456 TypeScript (unit, protocol and real Groth16 proofs) and 259 Rust (the contracts), plus 4 browser tests |
 | **11** | attacks tested off-chain in 16 tests, each refused ([the core proof](#the-core-proof)) |
 | **5 of 5** | tampered spends refused by the real testnet pool |
 | **0** | devices that ever hold the whole key |
@@ -316,14 +316,14 @@ signature.e <== sigE;
 
 ## Tested, not claimed
 
-**699 tests pass**: 439 TypeScript (`pnpm test`, offline, no secrets) and 260 Rust (`pnpm contracts:test`), plus
+**715 tests pass**: 456 TypeScript (`pnpm test`, offline, no secrets) and 259 Rust (`pnpm contracts:test`), plus
 4 browser tests (`pnpm e2e`). CI runs all of them on every push.
 
 | Proof | Test |
 |---|---|
 | The 11 attacks in the threat model are refused | 16 tests in [`attacks.test.ts`](test/attacks.test.ts) ([the core proof](#the-core-proof)) |
 | A real Groth16 proof carries the team's signature | a 2-of-3 payment proves and verifies; a changed public input doesn't ([`proof.test.ts`](test/proof.test.ts)) |
-| The contracts enforce the pool's rules | 260 Rust tests over the pool, verifier and membership trees (`pnpm contracts:test`) |
+| The contracts enforce the pool's rules | 259 Rust tests over the pool, verifier and membership trees (`pnpm contracts:test`) |
 | A send that timed out is never treated as failed | confirmed, failed and unknown outcomes; unknown keeps the payment open ([`cancel-memo.test.ts`](test/cancel-memo.test.ts), [`docs/API_NOTES.md`](docs/API_NOTES.md)) |
 | Lost devices are repaired by teammates, not a server | [`repair-flow.test.ts`](test/repair-flow.test.ts), [`repair-guards.test.ts`](test/repair-guards.test.ts) |
 | Browsers and the server refuse circuit files the pool would refuse | each file's sha256 against the deployment record ([`artifact-cache.test.ts`](test/artifact-cache.test.ts), [`server-artifacts.test.ts`](test/server-artifacts.test.ts), [`circuit-hashes.test.ts`](test/circuit-hashes.test.ts)) |
