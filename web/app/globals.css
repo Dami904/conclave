@@ -451,6 +451,8 @@ main.unlock h1 { font-size: 2rem; margin: 0.2rem 0 0.6rem; }
 #set-up-lock form { margin-top: 1rem; }
 #repair-requests .repair-code { display: block; font-size: 1.25rem; font-weight: 700; letter-spacing: 0.12em; color: var(--ink); margin: 0.4rem 0; }
 #repair-requests .repair-code + span { display: block; }
+/* on a phone the approve buttons go under the request, or they squeeze its words and code into a sliver */
+@media (max-width: 36rem) { #repair-requests .list li { flex-wrap: wrap; } #repair-requests .list li .grow { flex-basis: 100%; } }
 .repair-big { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.16em; margin: 0.6rem 0 1rem; color: var(--ink); }
 .qr { width: 220px; height: 220px; display: block; margin: 0.8rem 0; border-radius: var(--r-sm); }
 .qr-light { fill: #ffffff; }
