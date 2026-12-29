@@ -18,8 +18,10 @@ export function timeLeft(nowLedger: number, expiryLedger: number | undefined): s
 		return `ran out ${Math.round(past / 86400)} d ago`;
 	}
 	if (s < 60) return "under a minute left";
-	const h = Math.floor(s / 3600);
-	const m = Math.round((s % 3600) / 60);
+	// Round to whole minutes first, so 5 h 59.9 min reads "6 h", never "5 h 60 min".
+	const minutes = Math.round(s / 60);
+	const h = Math.floor(minutes / 60);
+	const m = minutes % 60;
 	if (h === 0) return `${m} min left`;
 	return m ? `${h} h ${m} min left` : `${h} h left`;
 }

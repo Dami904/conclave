@@ -8,6 +8,10 @@ describe("time left, in words", () => {
 		expect(timeLeft(1000, 1000 + 4296)).toBe("5 h 58 min left");
 		expect(timeLeft(1000, 1000 + 60)).toBe("5 min left");
 		expect(timeLeft(1000, 1005)).toBe("under a minute left");
+		// 21,595 s is 5 h 59.9 min: never "5 h 60 min".
+		expect(timeLeft(1000, 1000 + 4319)).toBe("6 h left");
+		expect(timeLeft(1000, 1000 + 707)).toBe("59 min left");
+		expect(timeLeft(1000, 1000 + 719)).toBe("1 h left");
 	});
 	it("says when it ran out", () => {
 		expect(timeLeft(1000 + 1440, 1000)).toBe("ran out 2 h ago");
