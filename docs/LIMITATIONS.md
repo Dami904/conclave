@@ -28,6 +28,11 @@ What Conclave does not do yet, said plainly.
   both halves. The post-quantum code is `@noble/post-quantum` 0.7.1; we rely on its tests, not an audit of our own.
 - **The proof and the group signature are not post-quantum.** Groth16 on BN254 and FROST on Baby Jubjub are what
   Stellar's contracts can check today. A future break of either would allow forged payments, though not reading old ones.
+- **No seed phrase to migrate with.** On 23 Dec 2026 the Zcash Foundation told FROST multisig users to stop new
+  deployments and move funds out, because Zcash's first post-quantum upgrade recovers funds from seed phrases and a
+  jointly made FROST key has none. Conclave's key is made the same way, so the same applies to any future post-quantum
+  pool: the way out is to move everything to a new wallet ("Change who is in this wallet"), which needs the usual
+  approvals while the old pool still accepts payments. Moving was tested live on 29 Dec 2026.
 - **Stellar accounts are Ed25519** for everyone on the network.
 - **Bigger everything.** A note on the chain is 1680 bytes (was 112). A payment's events stay far under Stellar's
   16 KB per-transaction limit, and on testnet (Dec 2026) the extra event fee is about 0.001 XLM. A receive address
