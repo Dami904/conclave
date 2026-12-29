@@ -4,7 +4,8 @@
 import { useMemo } from "react";
 import { nameFor } from "../../src/core/contacts";
 import { parsePayRequest } from "../../src/core/payRequest";
-import { xlm } from "../../src/core/proposal";
+import { short, xlm } from "../../src/core/proposal";
+import { checkCode } from "../lib/paymentWords";
 import { stashRequest } from "../lib/payRequest";
 import { walletHref } from "../lib/route";
 import { savedWallets } from "../lib/wallets";
@@ -49,7 +50,11 @@ export function PayRequestPage({ hash }: { hash: string }) {
 						<dt>To</dt>
 						<dd>{known ? <b>{known}</b> : <span className="muted">An address not in your address book</span>}</dd>
 						<dt>Address</dt>
-						<dd className="mono">{request.to}</dd>
+						<dd className="mono">{short(request.to)}</dd>
+						<dt>Check code</dt>
+						<dd>
+							<b id="request-check-code">{checkCode(request.to)}</b> <span className="muted">(ask the person who sent the link to read theirs)</span>
+						</dd>
 						<dt>Amount</dt>
 						<dd>{request.amount ? xlm(request.amount, asset) : `You choose (in ${asset})`}</dd>
 						{request.note ? (

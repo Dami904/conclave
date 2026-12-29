@@ -2,6 +2,7 @@
 // A ready wallet, in pages: overview, new payment, a payment, activity, receive,
 // members. One set of runners per wallet lives here across the pages; only one
 // tab per wallet may sign (Web Locks), others only show.
+import { PROOF_STEPS, checkCode, outsidersSee, pageTitle, proofStep, timeLeft } from "../lib/paymentWords";
 import { ChatRoom } from "../../src/core/chat";
 import { ChatPanel } from "./Chat";
 import { formatPayRequest } from "../../src/core/payRequest";
@@ -187,6 +188,10 @@ export function Wallet(props: WalletProps) {
 		};
 	}, [props.walletId]);
 
+	// A confirmation belongs to the page it was given on: clear it when the page changes.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: clearing on page change is the point
+	useEffect(() => setFlash(""), [props.sub, props.arg]);
+
 	// A confirmation like "waiting for the others" goes stale: show it for a few seconds.
 	useEffect(() => {
 		if (!flash) return;
@@ -251,7 +256,7 @@ export function Wallet(props: WalletProps) {
 	const titles: Record<WalletPage, string> = {
 		overview: s.params?.name || "Wallet",
 		pay: "New payment",
-		payment: "A payment",
+		payment: pageTitle(snap?.proposals.find((x) => x.id === props.arg)?.words),
 		activity: "Activity",
 		receive: "Receive",
 		members: "Members & device",
@@ -311,6 +316,21 @@ export function Wallet(props: WalletProps) {
 					<ChangeMembers {...ctx} />
 				</>
 			) : null}
+			<div className="tabbar-space" aria-hidden="true" />
+			<nav className="tabbar" aria-label="This wallet">
+				{(
+					[
+						["Wallet", walletHref(props.walletId), props.sub === "overview" || props.sub === "payment"],
+						["Pay", walletHref(props.walletId, "pay"), props.sub === "pay"],
+						["Activity", walletHref(props.walletId, "activity"), props.sub === "activity"],
+						["Messages", walletHref(props.walletId, "messages"), props.sub === "messages"],
+					] as const
+				).map(([label, href, here]) => (
+					<a key={label} href={href} aria-current={here ? "page" : undefined}>
+						{label}
+					</a>
+				))}
+			</nav>
 		</>
 	);
 }
@@ -649,6 +669,10 @@ function Receive(c: Ctx) {
 			<div className="card">
 				<h2>This wallet's private address</h2>
 				<p className="muted">Give it to another Conclave wallet. A payment to it hides the amount and the sender from everyone else.</p>
+				<p className="check-code">
+					Check code <b id="check-code">{checkCode(address)}</b>
+					<span className="muted"> Whoever pays you sees the same code when they paste this address: read it to each other.</span>
+				</p>
 				<div className="link-box" id="receive-address">
 					{short(address)}
 				</div>
@@ -1000,6 +1024,12 @@ function Propose(c: Ctx) {
 					<>
 						<label htmlFor="to">{kind === "pay" ? "To (their Conclave receive address)" : "To (Stellar account, G…)"}</label>
 						<input id="to" autoComplete="off" placeholder={kind === "pay" ? "conclave2.…" : "G…"} value={to} onChange={(e) => setTo(e.target.value)} />
+						{kind === "pay" && to.trim().startsWith("conclave") ? (
+							<p className="hint check-code" id="to-check-code">
+								Check code <b>{checkCode(to)}</b>: ask the person you are paying to read theirs from their Receive page. If the codes differ, do not
+								send.
+							</p>
+						) : null}
 						{c.contacts.some((x) => x.kind === kind) ? (
 							<>
 								<label htmlFor="pick-contact" className="sr-only">
@@ -1089,7 +1119,7 @@ function PaymentPage(c: Ctx & { id: string }) {
 				<h2>Receipt</h2>
 				<dl className="facts">
 					<dt>Proposed by</dt>
-					<dd>{c.alone || p.by !== c.mySeat ? c.nameOf(p.by) : "you"}{at ? `, ${ago(c.snap.ledger, at)} (ledger ${at})` : ""}</dd>
+					<dd>{c.alone || p.by !== c.mySeat ? c.nameOf(p.by) : "you"}{at ? `, ${ago(c.snap.ledger, at)}` : ""}</dd>
 					<dt>Approved by</dt>
 					<dd>{p.approvals.length ? p.approvals.map(c.nameOf).join(", ") : "nobody yet"}</dd>
 					<dt>Signed by</dt>
@@ -1100,8 +1130,12 @@ function PaymentPage(c: Ctx & { id: string }) {
 							<dd>{p.cancelBy.map(c.nameOf).join(", ")}</dd>
 						</>
 					) : null}
-					<dt>Open until</dt>
-					<dd>{p.expiry ? `ledger ${p.expiry} (${p.proposedAt ? `about ${hoursOpen(p)} after it was proposed` : "unknown"})` : "unknown"}</dd>
+					{isOpen(p) ? (
+						<>
+							<dt>Time to approve</dt>
+							<dd id="time-left">{timeLeft(c.snap.ledger, p.expiry)}</dd>
+						</>
+					) : null}
 					<dt>On Stellar</dt>
 					<dd>
 						{p.sent?.length === 64 ? (
@@ -1114,18 +1148,44 @@ function PaymentPage(c: Ctx & { id: string }) {
 							"not sent"
 						)}
 					</dd>
-					<dt>Payment id</dt>
-					<dd className="mono">{p.id}</dd>
 				</dl>
-				{p.sent ? (
-					<p className="muted">
-						{p.kind === "withdraw"
-							? "The transaction shows the amount and the account, not who approved."
-							: p.kind === "deposit"
-								? "The transaction shows the amount coming into the pool, not which team owns it or who approved."
-								: "The transaction shows that the pool was used, not who paid whom."}
-					</p>
-				) : null}
+				<details className="tech">
+					<summary>Technical details</summary>
+					<dl className="facts">
+						<dt>Payment id</dt>
+						<dd className="mono">{p.id}</dd>
+						{at ? (
+							<>
+								<dt>Proposed at</dt>
+								<dd>ledger {at}</dd>
+							</>
+						) : null}
+						<dt>Open until</dt>
+						<dd>{p.expiry ? `ledger ${p.expiry}, about ${hoursOpen(p)} after it was proposed` : "unknown"}</dd>
+					</dl>
+				</details>
+			</section>
+			<section className="card" id="two-views">
+				<h2>Who sees what</h2>
+				<div className="two-views">
+					<div>
+						<h3>Your team sees</h3>
+						<ul>
+							<li>{p.words ?? "The payment, in words"}</li>
+							{p.memo ? <li>The note: {p.memo}</li> : null}
+							<li>Approved by {p.approvals.length ? p.approvals.map(c.nameOf).join(", ") : "nobody yet"}</li>
+						</ul>
+					</div>
+					<div>
+						<h3>Stellar shows everyone</h3>
+						<ul>
+							{outsidersSee(p.kind).map((x) => (
+								<li key={x}>{x}</li>
+							))}
+						</ul>
+						<p className="muted">Not who approved{p.kind === "pay" ? ", not the amount, and not who was paid" : ""}.</p>
+					</div>
+				</div>
 			</section>
 			<ChatPanel room={c.chat} thread={c.id} nameOf={c.nameOf} mySeat={c.mySeat} title="Talk about this payment" />
 		</>
@@ -1177,6 +1237,11 @@ function ProposalCard({ c, p, detail }: { c: Ctx; p: ProposalStatus; detail?: bo
 					To <b>{nameFor(c.contacts, p.to)}</b>, from the address book.
 				</p>
 			) : null}
+			{p.kind === "pay" && p.to ? (
+				<p className="muted" data-check-code>
+					To the address with check code <b>{checkCode(p.to)}</b>
+				</p>
+			) : null}
 			<p className="muted">Proposed by {c.alone || p.by !== c.mySeat ? c.nameOf(p.by) : "you"}</p>
 			{p.refused && !p.expired ? <div className="notice error">This device refuses it: {p.refused}</div> : null}
 			{!p.refused && !p.cancelled ? (
@@ -1204,7 +1269,7 @@ function ProposalCard({ c, p, detail }: { c: Ctx; p: ProposalStatus; detail?: bo
 					);
 				})}
 			</div>
-			{proving ? <div className="working" role="progressbar" aria-label="Making the proof (usually under a minute)" /> : null}
+			{proving || (p.signingSet && !p.sent && open && p.signingSet.every((x) => p.shares.includes(x))) ? <ProofProgress note={p.note} sent={Boolean(p.sent)} /> : null}
 			{note && !p.sent ? <p className="note">{note}</p> : null}
 			{p.cancelled ? <p className="note">Called off: no device signs or sends it.</p> : null}
 			{!p.cancelled && p.cancelBy?.length ? (
@@ -1244,6 +1309,31 @@ function ProposalCard({ c, p, detail }: { c: Ctx; p: ProposalStatus; detail?: bo
 			) : null}
 			{!c.alone && open && p.iApproved ? <p className="note">Your seal is pressed.</p> : null}
 		</article>
+	);
+}
+
+/** The steps after the seals are in, with the time so far: a proof takes 20 to 40 seconds. */
+function ProofProgress({ note, sent }: { note?: string; sent: boolean }) {
+	const [start] = useState(() => Date.now());
+	const [now, setNow] = useState(start);
+	useEffect(() => {
+		const t = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(t);
+	}, []);
+	const step = proofStep(note, sent);
+	return (
+		<div className="proof-progress" role="status" aria-live="polite">
+			<ol>
+				{PROOF_STEPS.map((label, k) => (
+					<li key={label} className={k < step ? "done" : k === step ? "now" : undefined}>
+						{label}
+					</li>
+				))}
+			</ol>
+			<p className="muted">
+				{Math.round((now - start) / 1000)} s so far · usually 20 to 40 s. Keep this tab open.
+			</p>
+		</div>
 	);
 }
 

@@ -324,7 +324,16 @@ button.link:hover { color: var(--ink); background: none; }
 
 /* wallet overview: three blocks */
 .kpis { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 1rem; }
-@media (max-width: 60rem) { .kpis { grid-template-columns: 1fr; } }
+@media (max-width: 60rem) and (min-width: 40.01rem) { .kpis { grid-template-columns: 1fr; } }
+/* Phones: the balance across the top, the waiting count and the rule side by side beneath it. */
+@media (max-width: 40rem) {
+	.kpis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; }
+	.kpi { padding: 0.85rem 1rem; }
+	.kpi.balance { grid-column: 1 / -1; }
+	.kpi:not(.balance) .value { font-size: 1.45rem; }
+	.kpi:not(.balance) .foot { display: none; }
+	.kpi .seals .seal, .kpi .seals .seal-blank { width: 1.5rem; height: 1.5rem; }
+}
 .kpi { border-radius: 18px; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.35rem; background: var(--card); border: 1px solid var(--rule); }
 .kpi .label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 .kpi .value { font-size: clamp(1.8rem, 3vw, 2.3rem); font-weight: 800; letter-spacing: -0.045em; line-height: 1.05; }
@@ -560,3 +569,30 @@ fieldset.pill-switch { margin: 0; min-width: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) { .working::after { animation: none; width: 100%; opacity: 0.4; } * { transition: none !important; } }
+
+/* Plain-words additions: technical details folded away, who sees what, proof steps, check codes. */
+details.tech { margin-top: 0.8rem; }
+details.tech summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; min-height: 44px; display: flex; align-items: center; }
+.two-views { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.two-views > div { border-radius: 16px; padding: 1rem 1.1rem; background: var(--card); border: 1px solid var(--rule); }
+.two-views > div:first-child { background: var(--violet); border-color: var(--violet); color: #fff; }
+.two-views > div:first-child h3 { color: #fff; }
+.two-views h3 { margin: 0 0 0.5rem; font-size: 1rem; }
+.two-views ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }
+@media (max-width: 40rem) { .two-views { grid-template-columns: minmax(0, 1fr); } }
+.proof-progress { margin: 0.9rem 0 0.4rem; }
+.proof-progress ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+.proof-progress li { font-size: 0.82rem; font-weight: 600; color: var(--muted); padding-top: 0.5rem; border-top: 4px solid var(--rule); }
+.proof-progress li.done { color: var(--green); border-color: var(--green); }
+.proof-progress li.now { color: var(--violet); border-color: var(--violet); }
+@media (prefers-reduced-motion: no-preference) { .proof-progress li.now { animation: pulse 1.4s ease-in-out infinite; } @keyframes pulse { 50% { opacity: 0.55; } } }
+.check-code b { font-family: var(--mono); letter-spacing: 0.06em; font-size: 1.05em; }
+/* Phones: the wallet's main pages one tap away at the bottom of the screen. */
+.tabbar, .tabbar-space { display: none; }
+@media (max-width: 52rem) {
+	.tabbar-space { display: block; }
+	.tabbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--bg); border-top: 1px solid var(--rule); padding-bottom: env(safe-area-inset-bottom, 0px); }
+	.tabbar a { display: flex; align-items: center; justify-content: center; min-height: 52px; font-size: 0.85rem; font-weight: 600; color: var(--muted); text-decoration: none; }
+	.tabbar a[aria-current="page"] { color: var(--violet); box-shadow: inset 0 3px 0 var(--violet); }
+	.tabbar-space { height: 64px; }
+}
